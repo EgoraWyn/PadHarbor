@@ -20,6 +20,7 @@ typedef long (*fn6)(u64, u64, u64, u64, u64, u64);
 
 #define TB_PER_MS   79800ULL          /* timebase 79.8 MHz */
 #define SEND_GAP_MS 10
+#define RUMBLE_KEEP_MS 2000
 #define INIT_GAP_MS 1000
 #define OUT_LEN     78                /* 0x31: id, seq, tag, 47 common, 24 pad, crc */
 
@@ -32,6 +33,8 @@ typedef long (*fn6)(u64, u64, u64, u64, u64, u64);
 #define DEV_CAP70   0x70   /* 1 press, 2 sensor, 8 actuator */
 #define DEV_NEWDATA 0xD1
 #define DEV_STATE   0xB0   /* -> decoded state, u32 0: buttons (0x1000 PS) */
+#define DEV_BUS     0x20   /* u8: 1 USB, 2 BT */
+#define DEV_MAP     0x2E8  /* -> button mapping record */
 #define DEV_PSFLAG  0x2F4  /* u8: PS pressed, read by the system read path */
 #define DEV_RUMBLE  0x310  /* set by ioctl 0xB, cleared by us */
 #define DEV_RUMBLE_OK 0x311
@@ -75,6 +78,7 @@ static __attribute__((noinline, unused)) u64 hid_transport(s32 id)
 /* BT address (0x0000AABBCCDDEEFF) of the HID device with this id: HID
  * transport list (as FUN_CE988 walks it) -> BT backend -> link (FUN_FA52C,
  * as the kernel's own send path does). */
+#ifndef DS5K_HEN
 static __attribute__((noinline, unused)) u64 resolve_bdaddr(s32 id)
 {
 	u64 t = hid_transport(id), be, link = 0;
@@ -91,6 +95,33 @@ static __attribute__((noinline, unused)) u64 resolve_bdaddr(s32 id)
 	return ((u64)U16(link, 0xE) << 32) | ((u64)B8(link, 0xC) << 24) |
 	       (*(volatile u32 *)(link + 8) & 0xFFFFFFU);
 }
+#else
+static __attribute__((noinline, unused)) u64 bt_backend(s32 id)
+{
+	u64 t = hid_transport(id);
+
+	return t && U64(t, 0xC0) ? U64(U64(t, 0xC0), 0x40) : 0;
+}
+
+static __attribute__((noinline, unused)) u64 backend_bdaddr(u64 be)
+{
+	u64 link = 0;
+
+	if (!be || U64(be, 0) != DS5K_K(0x3578A8) ||   /* BT backend only */
+	    CALL3(DS5K_OPD_BT_LINK, be, (u64)&link, 0) || !link)
+		return 0;
+	link = U64(link, 8);
+	if (!link)
+		return 0;
+	return ((u64)U16(link, 0xE) << 32) | ((u64)B8(link, 0xC) << 24) |
+	       (*(volatile u32 *)(link + 8) & 0xFFFFFFU);
+}
+
+static inline u64 resolve_bdaddr(s32 id)
+{
+	return backend_bdaddr(bt_backend(id));
+}
+#endif
 
 static __attribute__((noinline, unused)) int hgm_index(u64 dev)
 {
@@ -117,6 +148,9 @@ static inline void set_opd(u64 *opd, u64 entry)
 	opd[2] = 0;
 }
 
+#ifdef DS5K_HEN
+#define trace(k, tag, a, b, v) ((void)(k))   /* no room, and no PS2 emulator there */
+#else
 static __attribute__((noinline, unused)) void trace(struct ds5k_ctx *k, u8 tag, u8 a, u16 b, u64 v)
 {
 	u32 i;
@@ -130,5 +164,6 @@ static __attribute__((noinline, unused)) void trace(struct ds5k_ctx *k, u8 tag, 
 	k->tr.e[i].b = b;
 	k->tr.e[i].v = v;
 }
+#endif
 
 #endif

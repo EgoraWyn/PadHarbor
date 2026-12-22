@@ -1,0 +1,2 @@
+/dev_usb000/ds5k_hen.bin
+/dev_usb001/ds5k_hen.bin

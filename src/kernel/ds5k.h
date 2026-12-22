@@ -17,13 +17,29 @@
 #ifndef DS5K_H
 #define DS5K_H
 
+#ifndef DS5K_HEN
 #define DS5K_CTX_OFF   0x1A00   /* code must stay below this */
+#else
+#define DS5K_CTX_OFF   0x2000   /* behind the image, in the payload's own memory */
+#endif
+/* HEN image: code, then two words at its end */
+#define DS5K_HEN_TAIL  0x1FF0   /* code must stay below this */
+#define DS5K_HEN_ENABLE 0x1FF0  /* in: DS5K_EN_* to start with, 0 = all */
+#define DS5K_HEN_STATUS 0x1FF4  /* out: result of the load */
 #define DS5K_BIN_SIZE  0x2000   /* Cobra payloads above 8 KB froze the console */
 #define DS5K_MAGIC     0x4453354B484F4F4BULL /* "DS5KHOOK" */
 #define DS5K_SLOTS     4
 
-/* LV2 4.84 CEX */
-#define DS5K_K(x)            (0x8000000000000000ULL + (x))
+/* LV2 4.84 CEX; HEN uses one symbol block for 4.81-4.89 and 4.91-4.93 CEX.
+ * DS5K_BASE is overridden only by tests/hen. */
+#ifndef DS5K_BASE
+#define DS5K_BASE            0x8000000000000000ULL
+#endif
+#define DS5K_K(x)            (DS5K_BASE + (x))
+/* PS3HEN hash_checked_area: HEN restores everything below this address before
+ * each SELF/SPRX load and patches it again afterwards, because the hypervisor
+ * is not patched there. A DS5K_HEN build never writes below it. */
+#define DS5K_HASHED_END      DS5K_K(0x352230)
 #define DS5K_TOC             DS5K_K(0x34FBB0)
 #define DS5K_VTABLE          DS5K_K(0x356EA8)
 #define DS5K_VT_READ         0x38
@@ -51,6 +67,30 @@
 #define DS5K_RX_LI3          DS5K_K(0xF3630)   /* li r7,0x41 (read)   */
 #define DS5K_RX_SIZE         0x50
 #define DS5K_OPD_HID_SEND    DS5K_K(0x318538)  /* FUN_D08EC(id, buf, len, cb, arg): USB out */
+/* code offsets the OPDs above must hold (checked before hooking) */
+#define DS5K_O(k)            ((u32)((k) - DS5K_BASE))
+#define DS5K_FN_REPORT       0xDA7BC
+#define DS5K_FN_READ         0xDF19C
+#define DS5K_FN_READ40       0xDEEB0
+#define DS5K_FN_IOCTL        0xDDDD8
+#define DS5K_FN_HID_SEND     0xD08EC
+#define DS5K_FN_ALLOC        0x64824   /* alloc(size, pool): PS3HEN alloc_symbol, 4.81-4.89 / 4.91-4.93 */
+/* HEN, Bluetooth receive (see hen/dev/HANDOFF.md). The read slot of the BT
+ * HID backend is hooked; the kernel's 0x41-byte buffer stays as it is. */
+#define DS5K_BT_VT_RDQ       DS5K_K(0x3578F8)  /* BT backend vtable +0x50: queue a read */
+#define DS5K_OPD_BT_RDQ      DS5K_K(0x31D290)  /* FUN_FAB98(be, buf, len, cb) */
+#define DS5K_OPD_BT_LOCK     DS5K_K(0x31F198)  /* FUN_10D3C4(-1): BT stack lock, 0 = held */
+#define DS5K_OPD_BT_UNLOCK   DS5K_K(0x31F180)  /* FUN_10D38C(0) */
+#define DS5K_OPD_BT_CONN     DS5K_K(0x31F0C0)  /* FUN_10CAF0(5, bdaddr): connection */
+#define DS5K_OPD_BT_RXTX     DS5K_K(0x31F810)  /* FUN_110EE0(conn, 1, buf, len, 0): lock held */
+#define DS5K_OPD_FIFO_BACK   DS5K_K(0x320170)  /* FUN_118158(fifo, n): put n bytes back */
+#define DS5K_BTMGR_PP        DS5K_K(0x34C780)  /* TOC entry: &BT HID manager, live backends at +0x18 */
+#define DS5K_CONN_RXFIFO     0x1310            /* write, read, level, capacity; +0x20 buffer */
+#define DS5K_RX_OFF          0x2780            /* struct ds5k_rx[], behind the context */
+#define DS5K_HEN_ALLOC       0x2A00
+#define DS5K_RX_PROVEN       32                /* wrapped reads before the first output */
+#define DS5K_INIT_MAX        3                 /* mode switches without an extended report */
+#define DS5K_DEFAULT_MAP     DS5K_K(0x3573A8)  /* VID/PID ffffffff -> default button map */
 
 /* ds5p: second payload (USB pairing, cable takeover), 8 KB like ds5k */
 #define DS5P_CTX_OFF   0x1DF0   /* after the template; code must stay below DS5P_TPL_OFF */
@@ -147,6 +187,9 @@ struct ds5k_slot {
 	u8  plug;           /* status byte 2: 1 headphone, 2 mic, 8 USB data, 0x10 USB power */
 	s32 id;             /* HID id: a new connection reusing the object resets the slot */
 	u64 bdaddr;         /* BT address, 0 = not resolved */
+#ifdef DS5K_HEN
+	u64 be;             /* BT HID backend, 0 = not resolved */
+#endif
 	u8  out[80];        /* A2 + output report (kept until the next send) */
 };
 
@@ -174,7 +217,7 @@ struct ds5k_ctx {
 	/* statistics, read with peek */
 	u32 n_report, n_conv, n_send, n_read;
 	s32 last_send_ret;
-	u32 rx_ok;          /* receive buffer enlarged: extended mode allowed */
+	u32 rx_ok;          /* receive buffer enlarged: extended mode over BT allowed */
 	u32 pad1;
 	u64 wake;           /* OPD set by ds5p: wake(dev) registers a pad that is off */
 	struct ds5k_slot slot[DS5K_SLOTS];
@@ -183,6 +226,29 @@ struct ds5k_ctx {
 	struct ds5_trace tr;
 	u64 orig_read40;
 	u64 opd_read40[3];
+#ifdef DS5K_HEN
+	u64 opd_rdq[3], opd_rxcb[3];
+	u32 n_init;         /* mode switches sent since the last extended report */
+	u32 n_long;         /* reads the kernel rejected as too long */
+	u32 n_lost;         /* ... of which nothing could be recovered */
+	u32 n_back;         /* length words put back */
+	/* motion tunables, poked live; 0 = off */
+	s32 lead_ms;        /* look ahead with the gyro, against smoothing in games */
+	s32 trim[2];        /* added to raw accel X (roll), Z (pitch): neutral position */
+#endif
+};
+
+/* one wrapped Bluetooth read per connected pad */
+struct ds5k_rx {
+	u64 cb[3];          /* callback object given to the kernel: OPD, arg, backend */
+	u64 orig;           /* the HID layer's callback object */
+	u64 buf;            /* its buffer (0x3A bytes) */
+	u64 be;             /* backend, 0 = free */
+	u64 ctx;
+	u32 hits;           /* reads that went through with a healthy FIFO */
+	u8  queued;
+	u8  fresh;          /* raw holds the extended report just delivered */
+	u8  raw[0x52];      /* A1 + report */
 };
 
 struct ds5p_ctx {
@@ -218,6 +284,7 @@ struct ds5p_ctx {
 #define DS5K_EN_PRESS   8   /* report pressure values */
 #define DS5K_EN_LEDS    16  /* player LEDs, lightbar off */
 #define DS5K_EN_ALL     31
+#define DS5K_EN_BT      32  /* HEN: extended reports over Bluetooth */
 #endif
 
 #endif

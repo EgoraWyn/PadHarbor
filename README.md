@@ -208,6 +208,12 @@ the comments in [`src/kernel/`](src/kernel/).
 - [aldostools](https://github.com/aldostools): webMAN MOD; Cobra and PS3 homebrew documentation.
 - DualSense protocol notes from the Linux `hid-playstation` driver and the community.
 
+## HEN 4.93 (beta)
+
+For consoles on PS3HEN there is a separate kernel payload with rumble and motion
+over Bluetooth. It does not use the plugin or the files above:
+[hen/README.md](hen/README.md).
+
 ## License
 
 GPL-2.0, see [LICENSE](LICENSE).

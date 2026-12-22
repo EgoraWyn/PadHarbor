@@ -7,10 +7,20 @@ OBJDUMP := $(PREFIX)objdump
 CFLAGS := -O2 -fno-unroll-loops -fno-peel-loops -fno-tree-vectorize -fno-align-functions -fno-align-loops -fno-align-jumps -fno-align-labels -mcpu=cell -m64 -ffreestanding -fno-builtin -nostdlib -fno-jump-tables -fno-tree-loop-distribute-patterns \
           -fno-asynchronous-unwind-tables -fno-stack-protector -mtraceback=no -Wall -Wextra -Werror
 
-all: ds5k.bin ds5p.bin nex.bin check
+all: ds5k.bin ds5p.bin nex.bin check ds5k_hen.bin check-hen
 
 ds5k.elf: start.S ds5k.c ds5k.h kcommon.h payload.ld
 	$(CC) $(CFLAGS) -T payload.ld -Wl,--no-dynamic-linker -o $@ start.S ds5k.c
+
+# PS3HEN (unpatched hypervisor): writes nothing below DS5K_HASHED_END.
+# Loaded on its own through webMAN's kernel plugin page: no plugin, no ds5p.bin.
+# -Os: -O2 does not fit into 8 KB (fine with GCC 14; PSL1GHT's GCC crashes on it).
+ds5k_hen.elf: start.S ds5k.c ds5k.h kcommon.h payload.ld
+	$(CC) $(CFLAGS) -Os -DDS5K_HEN -T payload.ld -Wl,--no-dynamic-linker -o $@ start.S ds5k.c
+
+ds5k_hen.bin: ds5k_hen.elf mkpad.py
+	$(OBJCOPY) -O binary -j .text $< $@.code
+	python3 mkpad.py $@.code $@ DS5K_HEN_TAIL
 
 ds5p.elf: pstart.S ds5p.c ds5k.h kcommon.h payload.ld
 	$(CC) $(CFLAGS) -T payload.ld -Wl,--no-dynamic-linker -o $@ pstart.S ds5p.c
@@ -32,9 +42,11 @@ ds5p.bin: ds5p.elf mkpad.py ds5_bt_record.bin
 
 # Refuse a payload that touches its own TOC/.rodata/.data (r2 is the kernel TOC at runtime).
 check: ds5k.elf ds5p.elf nex.elf
+check-hen: ds5k_hen.elf
+check check-hen:
 	@for e in $^; do $(OBJDUMP) -h $$e | awk '$$2 ~ /^\.(rodata|toc|got|data|bss)$$/ && strtonum("0x"$$3) > 0 {print "non-empty section " $$2; bad=1} END {exit bad}' || exit 1; \
 	  ! $(OBJDUMP) -d $$e | grep -E '\(r2\)' | grep -v '80 02 00 00' || { echo "$$e uses r2 (TOC)"; exit 1; }; done
 	@echo "payload check OK"
 
 clean:
-	rm -f nex.elf nex.bin ds5k.elf ds5k.bin ds5k.bin.code ds5p.elf ds5p.bin ds5p.bin.code
+	rm -f nex.elf nex.bin ds5k.elf ds5k.bin ds5k.bin.code ds5k_hen.elf ds5k_hen.bin ds5k_hen.bin.code ds5p.elf ds5p.bin ds5p.bin.code

@@ -4,7 +4,7 @@ ENTRY(_start)
 SECTIONS
 {
 	. = 0;
-	.text : { *(.text.start) *(.text .text.*) }
+	.text : { *(.text.start) *(.text .text.*) *(.sfpr) }
 	.opd  : { *(.opd) }
 	.rodata : { *(.rodata .rodata.*) }
 	.toc  : { *(.toc .got) }
