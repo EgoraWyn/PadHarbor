@@ -11,6 +11,10 @@ It lives in memory only. Nothing is installed, and a restart removes it.
 > so save your game first. Only firmware 4.93 is supported; on a kernel it does
 > not recognise it changes nothing.
 
+> **If webMAN stops answering or the console hangs, switch it off right away** (hold the
+> power button). webMAN can control the fan; if it hangs, the fan can stay at its last
+> speed while the console heats up. This happened once on the test console.
+
 ## What works
 
 | DualSense over Bluetooth | State |

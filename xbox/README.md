@@ -8,6 +8,13 @@ It runs in memory only. Nothing is installed, and a restart removes it.
 > **Beta, at your own risk.** Tested on **one** console (Super Slim, 4.93 CEX, PS3HEN
 > 3.6.0) with **one** controller. Save your game before loading it.
 
+> **Known problem: the current file hung the test console while loading** (once, cause not
+> known yet). Do not use it until this note is gone.
+
+> **If webMAN stops answering or the console hangs, switch it off right away** (hold the
+> power button). webMAN can control the fan; if it hangs, the fan can stay at its last
+> speed while the console heats up. This happened once on the test console.
+
 ## What works
 
 | Xbox controller by cable | State |
