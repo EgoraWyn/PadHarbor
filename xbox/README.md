@@ -1,0 +1,90 @@
+# Xbox controller by USB cable on PS3HEN 4.93 (beta)
+
+`xboxpad.sprx` is a plugin for the PS3's menu (VSH). It makes an Xbox Series X|S
+controller (**model 1914**, USB `045e:0b12`) work as a PS3 controller over its USB cable.
+
+It runs in memory only. Nothing is installed, and a restart removes it.
+
+> **Beta, at your own risk.** Tested on **one** console (Super Slim, 4.93 CEX, PS3HEN
+> 3.6.0) with **one** controller. Save your game before loading it.
+
+## What works
+
+| Xbox controller by cable | State |
+|---|---|
+| Buttons, sticks, triggers | works in the XMB, Sly 3, LittleBigPlanet and GTA V |
+| Xbox button | works as the PS button |
+| Share button | a second Select |
+| Unplugging and plugging in again | works |
+| Games that ignore virtual controllers (GTA V) | worked with the change below made from a PC; this version makes it itself, which is **not yet tested on a console** |
+| Rumble | not yet |
+| Battery level | not yet |
+| Wireless | planned, see below |
+| Motion | the controller has no motion sensor |
+| Other Xbox models | untested, and this version ignores them |
+
+## Steps
+
+You need webMAN MOD (full).
+
+1. **Put fresh batteries in the controller.** With weak ones the PS3 recognised it but
+   got no input, and without batteries it did not connect at all.
+2. Copy `xboxpad.sprx` to `/dev_hdd0/tmp/` over FTP.
+3. Enable HEN, wait a minute in the XMB, then open in the PS3 browser:
+   `http://localhost/loadprx.ps3?prx=/dev_hdd0/tmp/xboxpad.sprx&slot=3`
+   (use another slot if 3 is taken). Load it once per start.
+4. Plug the controller in and press the Xbox button if nothing happens.
+
+**It moves the menu but not the game?** It is probably player 2, because another
+controller was on first. Turn that one off and plug the Xbox controller in again, or use
+Settings > Accessory Settings > Reassign Controllers.
+
+**Console frozen?** Hold the power button until it switches off. The plugin is gone
+after that.
+
+## Buttons
+
+A = Cross, B = Circle, X = Square, Y = Triangle, LB/RB = L1/R1, LT/RT = L2/R2,
+View and Share = Select, Menu = Start, Xbox = PS.
+
+## What it changes in memory
+
+The PS3 marks a virtual controller as type 5, and GTA V ignores such a controller.
+After each connection the plugin gives **its own** controller the vendor, product and
+type of a DualShock 3: one 8-byte write to a kernel data object, nothing on disk
+(`src/padtype.c`). It first compares three pieces of kernel code; if they are not those
+of 4.93 CEX it writes nothing, and such games may then ignore the controller.
+
+## Wireless
+
+Not possible with the PS3's own Bluetooth: this controller uses Bluetooth LE only, and
+the chip of the tested Super Slim reports no LE support. The plan is a USB Bluetooth
+dongle in the PS3 and an LE stack in this plugin. That is work ahead, not a promise.
+
+## Reporting a problem
+
+Attach `/dev_hdd0/tmp/xboxpad.log`. It holds USB messages, the Xbox button and the first
+input packet, but not the controller's device ID.
+
+## Another wired Xbox-type controller?
+
+Contributions are welcome. Many use the same protocol (GIP) and mainly need their USB ID
+in `src/gippad.h`. For the GameSir G7 SE, use the original project below.
+
+## Build and test
+
+```
+docker build -t ps3-psl1ght-045c225 - < xbox/dev/Dockerfile
+xbox/dev/build.sh [outdir]
+tests/xbox/run.sh
+```
+
+Signing adds random data, so two builds differ in the `.sprx`; compare the `.prx`.
+
+Keep the PSL1GHT version in the Dockerfile: our plugin built with a newer one froze the
+console on load.
+
+## Credits
+
+Based on [gippad](https://github.com/YouSsefDjOGeek/ps3-gippad-gamesir-ge7-se) by
+YouSsefDjOGeek. Packets follow Linux's `xpad.c`. Licence: GPL-2.0.
