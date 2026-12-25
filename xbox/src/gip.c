@@ -20,6 +20,7 @@
 #define GIP_CMD_POWER        0x05
 #define GIP_CMD_AUTHENTICATE 0x06
 #define GIP_CMD_VIRTUAL_KEY  0x07   /* the Guide (Xbox) button */
+#define GIP_CMD_RUMBLE       0x09
 #define GIP_CMD_LED          0x0a
 #define GIP_CMD_INPUT        0x20
 #define GIP_SEQ0             0x00   /* placeholder; byte [2] is set when sent */
@@ -92,6 +93,21 @@ void gip_on_attach(void)
 	send_with_seq(xboxone_power_on, sizeof(xboxone_power_on));
 	send_with_seq(xboxone_led_on, sizeof(xboxone_led_on));
 	send_with_seq(xboxone_auth_done, sizeof(xboxone_auth_done));
+}
+
+/* xpad.c xpad_play_effect.  Its repeat count is 255, which outlives a frozen
+   console; with 1 the pad stops after about 5 s unless it is told again. */
+s32 gip_rumble(u8 strong, u8 weak)
+{
+	u8 pkt[] = { GIP_CMD_RUMBLE, 0x00, GIP_SEQ0, 9, 0x00, 0x0f, 0, 0, strong, weak, 0xff, 0x00, 0x01 };
+
+	if (!packets || !usb_out_idle())
+		return -1;
+	pkt[2] = seq;
+	if (usb_send(pkt, sizeof(pkt)) != 0)
+		return -1;
+	seq++;
+	return 0;
 }
 
 /* xpad.c xpadone_process_packet, GIP_CMD_INPUT branch. */

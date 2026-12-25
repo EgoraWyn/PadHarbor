@@ -13,6 +13,7 @@
  *   gip.c   speaks the Xbox One protocol: init packets, input, guide button
  *   vpad.c  registers a virtual PS3 pad and inserts data into it
  *   padtype.c  makes games accept the virtual pad (kernel memory, 4.93 only)
+ *   rumble.c  passes a game's rumble on, if the kernel part is loaded
  *   log.c   appends lines to GIPPAD_LOG_PATH
  *   main.c  module entry points and the worker thread
  */
@@ -138,12 +139,16 @@ void log_hex(const char *tag, const u8 *data, u32 len);
 s32  usb_register(void);                     /* claim VID/PID with cellUsbd */
 void usb_unregister(void);                   /* detach, close, unregister */
 s32  usb_send(const u8 *data, u32 len);      /* queue a packet on the OUT endpoint */
+s32  usb_out_idle(void);                     /* nothing queued or in flight */
 
 /* ---- gip.c -------------------------------------------------------------- */
 
 void gip_reset(void);                        /* forget the previous pad's state */
 void gip_on_attach(void);                    /* send the init sequence */
 s32 gip_tick(void);     /* once a second, see gip.c */
+s32 gip_rumble(u8 strong, u8 weak);          /* 0..100; 0 = sent */
+void rumble_reset(void);                     /* see rumble.c */
+void rumble_poll(u32 ms);
 void usb_repeat(u32 ms);
 void vpad_repeat(u32 ms);
 s32 padtype_apply(s32 handle);   /* see padtype.c */

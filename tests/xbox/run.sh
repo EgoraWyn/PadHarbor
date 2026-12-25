@@ -7,5 +7,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 CC="gcc -g -fsanitize=address,undefined -Wall -Wno-misleading-indentation -Wno-parentheses -Ifake -I../../xbox/src"
 $CC -o "$T/gip" test_gip.c ../../xbox/src/gip.c
 $CC -o "$T/pad" test_pad.c ../../xbox/src/vpad.c ../../xbox/src/padtype.c
+$CC -o "$T/rumble" test_rumble.c ../../xbox/src/rumble.c
 "$T/gip"
+"$T/rumble"
 "$T/pad" "$@"

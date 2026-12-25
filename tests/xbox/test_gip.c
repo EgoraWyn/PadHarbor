@@ -5,7 +5,8 @@
 void gip_reset(void); void gip_on_attach(void); void gip_handle_packet(const u8*,u32);
 static u8 out[32][32]; static u32 ol[32]; static int no, nu, bad, n; static pad_state L;
 void log_printf(const char*f,...){(void)f;} void log_hex(const char*t,const u8*d,u32 l){(void)t;(void)d;(void)l;}
-s32 usb_send(const u8*d,u32 l){memcpy(out[no&31],d,l);ol[no++&31]=l;return 0;} void vpad_update(const pad_state*s){L=*s;nu++;}
+static int busy,fail; s32 usb_out_idle(void){return !busy;}
+s32 usb_send(const u8*d,u32 l){if(fail)return -1;memcpy(out[no&31],d,l);ol[no++&31]=l;return 0;} void vpad_update(const pad_state*s){L=*s;nu++;}
 #define C(x) do{n++;if(!(x)){bad++;printf("FAIL %d %s\n",__LINE__,#x);}}while(0)
 int main(){ static const u32 b0[8]={0,0,PAD_BTN_MENU,PAD_BTN_VIEW,PAD_BTN_A,PAD_BTN_B,PAD_BTN_X,PAD_BTN_Y},b1[8]={PAD_BTN_UP,PAD_BTN_DOWN,PAD_BTN_LEFT,PAD_BTN_RIGHT,PAD_BTN_LB,PAD_BTN_RB,PAD_BTN_LS,PAD_BTN_RS};
  u8 p[64]; gip_reset(); gip_on_attach();
@@ -19,4 +20,8 @@ int main(){ static const u32 b0[8]={0,0,PAD_BTN_MENU,PAD_BTN_VIEW,PAD_BTN_A,PAD_
  s32 gip_tick(void); int k; gip_reset(); for(k=0,no=0;k<30;k++)C(gip_tick()==0); gip_on_attach(); no=0; int h=0; for(k=0;k<30;k++)h+=gip_tick()!=0; C(h==1&&no==0);
  gip_reset(); gip_on_attach(); memset(p,0,64);p[0]=0x20;p[3]=0x2c; gip_handle_packet(p,48); C(L.buttons==0); for(h=0,k=0;k<30;k++)h+=gip_tick()!=0; C(h==0);
  p[22]=1; gip_handle_packet(p,48); C(L.buttons==PAD_BTN_VIEW); gip_handle_packet(p,36); C(L.buttons==0); p[22]=0; gip_handle_packet(p,48); C(L.buttons==0);
+ /* rumble: xpad.c's packet; not before the pad has spoken, not while busy, no sequence number lost */
+ gip_reset(); no=0; C(gip_rumble(50,60)!=0&&no==0); gip_on_attach(); gip_handle_packet(p,48); no=0;
+ busy=1;C(gip_rumble(50,60)!=0&&no==0);busy=0;fail=1;C(gip_rumble(50,60)!=0);fail=0;
+ C(gip_rumble(50,60)==0&&no==1&&ol[0]==13&&!memcmp(out[0],"\x09\x00\x03\x09\x00\x0f\x00\x00\x32\x3c\xff\x00\x01",13)); C(gip_rumble(0,0)==0&&out[1][2]==4);
  printf("%d checks, %d failed\n",n,bad);return bad!=0;}

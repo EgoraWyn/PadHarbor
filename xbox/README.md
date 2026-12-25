@@ -24,7 +24,7 @@ It runs in memory only. Nothing is installed, and a restart removes it.
 | Share button | a second Select |
 | Games that ignore virtual controllers (GTA V) | work, if the controller is connected before the game starts |
 | Unplugging and plugging in again | works in the XMB. In GTA V it works if you are back within 15 seconds; after a longer break the game ignores the controller until it is restarted |
-| Rumble | not yet |
+| Rumble | written, needs the kernel part; not yet tested on a console and not in `xboxpad.sprx` yet |
 | Battery level | not yet |
 | Wireless | planned, see below |
 | Motion | the controller has no motion sensor |
@@ -63,9 +63,9 @@ type of a DualShock 3: one 8-byte write to a kernel data object, nothing on disk
 of 4.93 CEX it writes nothing, and such games may then ignore the controller.
 
 After unplugging, the controller stays registered for 15 seconds with nothing pressed, so a
-game does not notice a short interruption. It is also not paused by it. A fix for longer
-breaks is in `src/kernel/xk.c`: written and tested on a PC, not yet run on a console, and
-not part of the plugin.
+game does not notice a short interruption. It is also not paused by it. For longer
+breaks there is a kernel part, `src/kernel/xk.c`: with it GTA V took the controller back
+after two minutes unplugged. It is not in the download yet.
 
 ## Wireless
 

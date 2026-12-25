@@ -196,6 +196,16 @@ s32 usb_send(const u8 *data, u32 len)
 	return r;
 }
 
+s32 usb_out_idle(void)
+{
+	s32 r;
+
+	lock_();
+	r = dev.dev_id >= 0 && !dev.closing && !dev.out_busy && dev.out_count == 0;
+	unlock_();
+	return r;
+}
+
 /* ---- IN read loop -------------------------------------------------------- */
 
 static void on_read_done(s32 result, s32 count, void *arg);
@@ -486,6 +496,7 @@ static s32 on_attach(s32 dev_id)
 		return attach_failed("OUT pipe");
 
 	gip_reset();
+	rumble_reset();
 
 	/* The virtual pad is registered now, as ps3xpad does, so the port is
 	   known before the first report.  If it fails the USB side still runs
@@ -537,10 +548,12 @@ static s32 on_detach(s32 dev_id)
 void usb_repeat(u32 ms)
 {
 	lock_();
-	if (dev.dev_id >= 0 && !dev.closing)
+	if (dev.dev_id >= 0 && !dev.closing) {
 		vpad_repeat(ms);
-	else if (dev.dev_id < 0)
+		rumble_poll(ms);
+	} else if (dev.dev_id < 0) {
 		vpad_hold(ms);
+	}
 	unlock_();
 }
 
