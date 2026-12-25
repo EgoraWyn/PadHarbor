@@ -26,7 +26,7 @@ It runs in memory only. Nothing is installed, and a restart removes it.
 | Unplugging and plugging in again | works in the XMB. In GTA V it works if you are back within 15 seconds; after a longer break the game ignores the controller until it is restarted |
 | Rumble | works in GTA V with the kernel part; strength still being tuned, not in `xboxpad.sprx` yet |
 | Battery level | not yet |
-| Wireless | works in the XMB with one USB Bluetooth dongle, first console test; see below |
+| Wireless | works in the XMB and in GTA V with one USB Bluetooth dongle, first console test; see below |
 | Motion | the controller has no motion sensor |
 | Other Xbox models | untested, and this version ignores them |
 
