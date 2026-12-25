@@ -26,7 +26,7 @@ It runs in memory only. Nothing is installed, and a restart removes it.
 | Unplugging and plugging in again | works in the XMB. In GTA V it works if you are back within 15 seconds; after a longer break the game ignores the controller until it is restarted |
 | Rumble | works in GTA V with the kernel part; strength still being tuned, not in `xboxpad.sprx` yet |
 | Battery level | not yet |
-| Wireless | with a USB Bluetooth dongle: works on a PC with the same driver, not yet tested on a console, see below |
+| Wireless | works in the XMB with one USB Bluetooth dongle, first console test; see below |
 | Motion | the controller has no motion sensor |
 | Other Xbox models | untested, and this version ignores them |
 
@@ -72,9 +72,12 @@ after two minutes unplugged. It is not in the download yet.
 Not possible with the PS3's own Bluetooth: this controller uses Bluetooth LE only, and
 the chip of the tested Super Slim reports no LE support. The plugin therefore has its own
 small LE driver for a USB dongle. So far it knows one: **Mercusys MA530** (USB ID
-2c4e:0115, chip RTL8761BU). On a PC the driver pairs, reconnects, reads all buttons and
-sends rumble with it. **On a console it is not tested yet**, and `xboxpad.sprx` here does
-not contain it yet.
+2c4e:0115, chip RTL8761BU). First console test: paired, connected and controls the XMB.
+On a PC the same driver also reconnects and sends rumble. `xboxpad.sprx` here does not
+contain it yet.
+
+To pair, hold the pairing button until the light blinks clearly faster. It takes some
+seconds longer than one expects; only then the plugin accepts the controller.
 
 The dongle needs its firmware, `rtl8761bu_fw.bin` and `rtl8761bu_config.bin` from
 [linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/tree/rtl_bt),

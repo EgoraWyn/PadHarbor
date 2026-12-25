@@ -249,7 +249,7 @@ void ble_s1(const u8 srand[16], const u8 mrand[16], u8 out[16])
 
 typedef struct { u8 len, d[68]; } packet;
 typedef struct { u16 decl, value, end, cccd, ref; u8 props, id, type; } report;
-typedef struct { u8 type, addr[6], used, flags, xbox, hid, conn, told; } seen;
+typedef struct { u8 type, addr[6], used, flags, xbox, hid, conn; } seen;
 
 static struct {
 	s32 state;
@@ -294,7 +294,7 @@ static struct {
 	u32 reports;
 
 	seen dev[MAX_SEEN];
-	u32 seen_next, logged;
+	u32 seen_next, logged, told;
 } b;
 
 static void set_state(s32 s)
@@ -1190,8 +1190,8 @@ static void advert(u8 kind, u8 type, const u8 *addr, const u8 *d, u32 len)
 			s->xbox = 1;
 	}
 	n = 0x80 | s->flags << 3 | s->conn << 2 | s->hid << 1 | s->xbox;
-	if (s->xbox && (s->hid || s->conn) && s->told != (u8)n && b.logged < 40) {
-		s->told = (u8)n;
+	if (s->xbox && (s->hid || s->conn) && b.told != n && b.logged < 40) {
+		b.told = n;
 		b.logged++;
 		ble_log("ble: seen: kind %u, flags %02x, connectable %u, input device %u", kind, s->flags, s->conn, s->hid);
 	}
