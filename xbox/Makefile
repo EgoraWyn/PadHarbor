@@ -75,8 +75,8 @@ export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
 export DEPSDIR	:=	$(CURDIR)/$(BUILD)
 export BUILDDIR	:=	$(CURDIR)/$(BUILD)
 
-# ble.c: not in the plugin yet, its USB side is missing
-CFILES		:=	$(filter-out ble.c,$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c))))
+# ble.c, p256.c: not in the plugin yet, its USB side is missing
+CFILES		:=	$(filter-out ble.c p256.c,$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c))))
 CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
 sFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 SFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.S)))

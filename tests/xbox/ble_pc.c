@@ -1,6 +1,7 @@
 /*
  * Runs xbox/src/ble.c on a PC with the real dongle, through libusb.
- * usage: ble_pc <firmware> <config> <bond file> [seconds]
+ * usage: ble_pc <firmware> <config> <bond file> [seconds [drop]]
+ * drop: the dongle forgets the firmware Linux gave it, so that ours is loaded.
  * The bond file holds the controller's key: keep it private.
  * Needs write access to the dongle's /dev/bus/usb node.  Prints no addresses.
  */
@@ -16,11 +17,13 @@ static libusb_device_handle *h;
 static const char *file[3];
 static volatile sig_atomic_t quit;
 static int dead, pending, nrep, lat[4], rumbling;
-static double t_last, t0;
+static double t_last, t0; static int conns, drops;
 static u8 prev[16];
 
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
 void ble_log(const char *f, ...) { va_list a; printf("[%7.3f] ", now() - t0); va_start(a, f); vprintf(f, a); va_end(a); puts(""); fflush(stdout); }
+/* BLE_TRACE=1: message types and results only, no addresses, no keys.  BLE_NOENC=1: skip encryption on every second link, end after six. */
+static void trace(const char *w, const u8 *d, u32 l, u32 max) { char s[200] = ""; u32 i; if (!getenv("BLE_TRACE")) return; for (i = 0; i < l && i < max; i++) sprintf(s + 3 * i, "%02x ", d[i]); ble_log("   %s %s(%u)", w, s, l); }
 static void on_sent(struct libusb_transfer *t)
 {
 	if (t->status != LIBUSB_TRANSFER_COMPLETED) ble_log("pc: sending failed, %d", t->status);
@@ -28,7 +31,10 @@ static void on_sent(struct libusb_transfer *t)
 }
 s32 ble_out_command(const u8 *d, u32 l)
 {
-	struct libusb_transfer *t = libusb_alloc_transfer(0); u8 *p = malloc(LIBUSB_CONTROL_SETUP_SIZE + l);
+	struct libusb_transfer *t; u8 *p;
+	if (d[1] != 0xfc) trace("command", d, l, 3);
+	if (d[0] == 0x19 && d[1] == 0x20 && getenv("BLE_NOENC") && conns % 2 == 0) { ble_log("   not encrypting this time"); return 0; }
+	t = libusb_alloc_transfer(0); p = malloc(LIBUSB_CONTROL_SETUP_SIZE + l);
 	libusb_fill_control_setup(p, 0x20, 0, 0, 0, l); memcpy(p + LIBUSB_CONTROL_SETUP_SIZE, d, l);
 	libusb_fill_control_transfer(t, h, p, on_sent, 0, 2000); pending++;
 	return libusb_submit_transfer(t);
@@ -58,12 +64,16 @@ void ble_on_report(const u8 *d, u32 l)
 }
 static void on_event(struct libusb_transfer *t)
 {
+	if (t->actual_length > 4 && t->buffer[0] == 0x3e && t->buffer[2] == 1 && !t->buffer[3]) conns++;
+	if (t->actual_length > 4 && t->buffer[0] == 5 && ++drops >= 6 && getenv("BLE_NOENC")) quit = 1;
+	if (t->actual_length > 2 && strchr("\x05\x08\x0e\x0f\x30\x3e", t->buffer[0]) && t->buffer[0] && (t->actual_length == 16 || t->actual_length == t->buffer[1] + 2) && !(t->buffer[0] == 0x3e && t->buffer[2] == 2)) trace("event", t->buffer, t->actual_length, t->buffer[0] == 0x3e ? 6 : 7);
 	if (t->status == LIBUSB_TRANSFER_COMPLETED) ble_rx_event(t->buffer, t->actual_length);
 	else if (t->status != LIBUSB_TRANSFER_TIMED_OUT) { if (!quit) ble_log("pc: event endpoint, status %d", t->status); dead = 1; return; }
 	if (libusb_submit_transfer(t)) dead = 1;
 }
 static void on_acl(struct libusb_transfer *t)
 {
+	if (t->actual_length > 8) trace("data", t->buffer, t->actual_length, t->buffer[6] == 6 ? 9 : 14);
 	if (t->status == LIBUSB_TRANSFER_COMPLETED) ble_rx_acl(t->buffer, t->actual_length);
 	else if (t->status != LIBUSB_TRANSFER_TIMED_OUT) { dead = 1; return; }
 	if (libusb_submit_transfer(t)) dead = 1;
@@ -82,6 +92,11 @@ int main(int c, char **v)
 	if ((r = libusb_claim_interface(h, 0)) || (r = libusb_claim_interface(h, 1))) { printf("claim: %s\n", libusb_error_name(r)); return 1; }
 	te = libusb_alloc_transfer(0); libusb_fill_interrupt_transfer(te, h, 0x81, eb, sizeof eb, on_event, 0, 0); libusb_submit_transfer(te);
 	ta = libusb_alloc_transfer(0); libusb_fill_bulk_transfer(ta, h, 0x82, ab, sizeof ab, on_acl, 0, 0); libusb_submit_transfer(ta);
+	if (c > 5) {                                     /* btrtl.c "drop fw": no answer comes */
+		static const u8 forget[] = { 0x66, 0xfc, 0 };
+		ble_out_command(forget, 3);
+		for (t = now(); now() - t < .4; ) { struct timeval tv = { 0, 10000 }; libusb_handle_events_timeout(0, &tv); }
+	}
 	ble_start(have ? &bond : 0);
 	for (last = now(); !quit && !dead && ble_state() != BLE_FAILED && now() - t0 < (c > 4 ? atof(v[4]) : 60); ) {
 		struct timeval tv = { 0, 4000 }; libusb_handle_events_timeout(0, &tv);
@@ -90,5 +105,6 @@ int main(int c, char **v)
 	quit = 1; printf("reports %d; gaps <10 ms: %d, <20: %d, <100: %d, longer: %d\n", nrep, lat[0], lat[1], lat[2], lat[3]);
 	ble_rumble(0, 0); for (i = 0; i < 20 && pending; i++) { struct timeval tv = { 0, 10000 }; libusb_handle_events_timeout(0, &tv); }
 	libusb_cancel_transfer(te); libusb_cancel_transfer(ta); for (i = 0; i < 20; i++) { struct timeval tv = { 0, 5000 }; libusb_handle_events_timeout(0, &tv); }
-	libusb_reset_device(h); libusb_release_interface(h, 1); libusb_release_interface(h, 0); libusb_close(h); return 0;
+	libusb_free_transfer(te); libusb_free_transfer(ta);
+	libusb_reset_device(h); libusb_release_interface(h, 1); libusb_release_interface(h, 0); libusb_close(h); libusb_exit(0); return 0;
 }

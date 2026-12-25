@@ -4,11 +4,15 @@
  *
  * Numbers in comments are sections of the Bluetooth Core Specification 5.x.
  * Firmware download as Linux drivers/bluetooth/btrtl.c does it.
- * Pairing is "LE legacy, Just Works" (Vol 3 Part H): the controller accepts it
- * and it needs nothing but AES.
+ * Pairing (Vol 3 Part H) is "Just Works" with LE Secure Connections.  The
+ * elliptic curve part is p256.c: an RTL8761BU offers to do it, but the controller
+ * refused the result and the dongle then stopped answering.  An Xbox controller also accepts the older LE
+ * legacy pairing, but then does not come back: it goes silent as soon as the
+ * stored key is used.  Legacy stays for controllers without the newer one.
  */
 #include <string.h>
 #include "ble.h"
+#include "p256.h"
 
 /* ---- small helpers ------------------------------------------------------- */
 
@@ -39,7 +43,8 @@ static void make_sbox(void)
 	sbox[0] = 0x63;
 }
 
-void ble_aes(const u8 key[16], const u8 in[16], u8 out[16])
+/* most significant byte first, as FIPS-197 writes it */
+static void aes(const u8 key[16], const u8 in[16], u8 out[16])
 {
 	u8 k[16], s[16], t[16], rc = 1, a;
 	u32 i, r;
@@ -47,8 +52,8 @@ void ble_aes(const u8 key[16], const u8 in[16], u8 out[16])
 	if (!sbox[0])
 		make_sbox();
 	for (i = 0; i < 16; i++) {
-		k[i] = key[15 - i];
-		s[i] = (u8)(in[15 - i] ^ k[i]);
+		k[i] = key[i];
+		s[i] = (u8)(in[i] ^ k[i]);
 	}
 	for (r = 1; r <= 10; r++) {
 		for (i = 0; i < 16; i++)         /* SubBytes and ShiftRows */
@@ -74,8 +79,100 @@ void ble_aes(const u8 key[16], const u8 in[16], u8 out[16])
 		for (i = 0; i < 16; i++)
 			s[i] ^= k[i];
 	}
+	memcpy(out, s, 16);
+}
+
+static void turn(u8 *out, const u8 *in, u32 n)
+{
+	u32 i;
+
+	for (i = 0; i < n; i++)
+		out[i] = in[n - 1 - i];
+}
+
+void ble_aes(const u8 key[16], const u8 in[16], u8 out[16])
+{
+	u8 k[16], d[16], o[16];
+
+	turn(k, key, 16);
+	turn(d, in, 16);
+	aes(k, d, o);
+	turn(out, o, 16);
+}
+
+/* RFC 4493, most significant byte first */
+static void cmac(const u8 key[16], const u8 *m, u32 len, u8 out[16])
+{
+	u8 sub[16] = { 0 }, x[16] = { 0 };
+	u32 i, k, carry, full;
+
+	aes(key, sub, sub);
+	full = len && len % 16 == 0;
+	for (k = 0; k < (full ? 1u : 2u); k++) {
+		carry = sub[0] >> 7;
+		for (i = 0; i < 15; i++)
+			sub[i] = (u8)(sub[i] << 1 | sub[i + 1] >> 7);
+		sub[15] = (u8)(sub[15] << 1 ^ (carry ? 0x87 : 0));
+	}
+	for (; len > 16; len -= 16, m += 16) {
+		for (i = 0; i < 16; i++)
+			x[i] ^= m[i];
+		aes(key, x, x);
+	}
 	for (i = 0; i < 16; i++)
-		out[i] = s[15 - i];
+		x[i] ^= (u8)((i < len ? m[i] : i == len ? 0x80 : 0) ^ sub[i]);
+	aes(key, x, out);
+}
+
+/* 2.2.6 to 2.2.8.  Arguments and results least significant byte first; an
+   address is 7 bytes, the type last. */
+void ble_f4(const u8 u[32], const u8 v[32], const u8 x[16], u8 z, u8 out[16])
+{
+	u8 m[65], k[16], o[16];
+
+	turn(m, u, 32);
+	turn(m + 32, v, 32);
+	m[64] = z;
+	turn(k, x, 16);
+	cmac(k, m, 65, o);
+	turn(out, o, 16);
+}
+
+void ble_f5(const u8 w[32], const u8 n1[16], const u8 n2[16], const u8 a1[7], const u8 a2[7],
+            u8 mackey[16], u8 ltk[16])
+{
+	static const u8 salt[16] = { 0x6c, 0x88, 0x83, 0x91, 0xaa, 0xf5, 0xa5, 0x38,
+	                             0x60, 0x37, 0x0b, 0xdb, 0x5a, 0x60, 0x83, 0xbe };
+	u8 m[53] = { 0, 0x62, 0x74, 0x6c, 0x65 }, d[32], t[16], o[16];
+
+	turn(d, w, 32);
+	cmac(salt, d, 32, t);
+	turn(m + 5, n1, 16);
+	turn(m + 21, n2, 16);
+	turn(m + 37, a1, 7);
+	turn(m + 44, a2, 7);
+	m[51] = 1;
+	cmac(t, m, 53, o);
+	turn(mackey, o, 16);
+	m[0] = 1;
+	cmac(t, m, 53, o);
+	turn(ltk, o, 16);
+}
+
+void ble_f6(const u8 w[16], const u8 n1[16], const u8 n2[16], const u8 rr[16], const u8 io[3],
+            const u8 a1[7], const u8 a2[7], u8 out[16])
+{
+	u8 m[65], k[16], o[16];
+
+	turn(m, n1, 16);
+	turn(m + 16, n2, 16);
+	turn(m + 32, rr, 16);
+	turn(m + 48, io, 3);
+	turn(m + 51, a1, 7);
+	turn(m + 58, a2, 7);
+	turn(k, w, 16);
+	cmac(k, m, 65, o);
+	turn(out, o, 16);
 }
 
 static const u8 zero_key[16];                    /* Just Works: the temporary key is 0 */
@@ -126,6 +223,7 @@ void ble_s1(const u8 srand[16], const u8 mrand[16], u8 out[16])
 #define OP_LE_CONNECT     0x200d
 #define OP_LE_CANCEL      0x200e
 #define OP_LE_UPDATE      0x2013
+#define OP_LE_FEATURES    0x2016
 #define OP_LE_RAND        0x2018
 #define OP_LE_ENCRYPT     0x2019
 #define OP_RTL_DOWNLOAD   0xfc20
@@ -137,19 +235,21 @@ void ble_s1(const u8 srand[16], const u8 mrand[16], u8 out[16])
 
 #define RTL_SUBVER   0x8761           /* before the firmware is loaded */
 #define RTL_CHUNK    252
-#define CMDQ         6
-#define ACLQ         8
-#define ACL_MAX      40
+#define CMDQ         8
+#define RANDOMS      6                /* 8 bytes each: 16 for the check, 32 for the key */
+#define ACLQ         12
+#define FRAGMENT     27               /* every LE controller takes this much */
 #define RX_MTU       64
 #define MAX_REPORTS  8
 #define MAX_SEEN     6
 #define CMD_TIMEOUT  4000
 #define STEP_TIMEOUT 12000            /* connecting, pairing, discovery */
 #define MAX_RESTARTS 5
+#define FEATURE_WAIT 1000
 
-typedef struct { u8 len, d[40]; } packet;
+typedef struct { u8 len, d[68]; } packet;
 typedef struct { u16 decl, value, end, cccd, ref; u8 props, id, type; } report;
-typedef struct { u8 type, addr[6], used, flags, xbox, hid, conn; } seen;
+typedef struct { u8 type, addr[6], used, flags, xbox, hid, conn, told; } seen;
 
 static struct {
 	s32 state;
@@ -179,7 +279,10 @@ static struct {
 	u8 me[6], peer_type, peer[6];
 	ble_bond bond, fresh;
 	u8 preq[7], pres[7], mrand[16], srand[16], sconf[16], have_rand, have_pres, have_conf, pairing, encrypted;
-	u8 want_keys, got_keys;
+	u8 want_keys, got_keys, wait_features;
+	/* Secure Connections */
+	u8 sc, have_peer_pk, sent_pk, check_ok, sent_check;
+	u8 key[32], pk[64], peer_pk[64], dh[32], mackey[16];
 
 	/* ATT */
 	report rep[MAX_REPORTS];
@@ -265,7 +368,8 @@ static void link_clear(void)
 	b.credits = b.max_credits;
 	b.pairing = b.encrypted = 0;
 	b.have_rand = b.have_pres = b.have_conf = 0;
-	b.want_keys = b.got_keys = 0;
+	b.want_keys = b.got_keys = b.wait_features = 0;
+	b.sc = b.have_peer_pk = b.sent_pk = b.check_ok = b.sent_check = 0;
 	b.input = b.output = 0;
 	b.nrep = 0;
 	b.battery = b.battery_cccd = 0;
@@ -404,18 +508,24 @@ static void pump_acl(void)
 
 static s32 l2cap(u16 cid, const u8 *d, u32 len)
 {
-	packet *p;
+	u8 h[4];
+	u32 total = len + 4, at, n, i;
 
-	if (b.handle == 0xffff || b.acount >= ACLQ || len + 8 > ACL_MAX)
+	if (b.handle == 0xffff || b.acount + (total + FRAGMENT - 1) / FRAGMENT > ACLQ)
 		return -1;
-	p = &b.aq[(b.ahead + b.acount) % ACLQ];
-	p16(p->d, b.handle);
-	p16(p->d + 2, len + 4);
-	p16(p->d + 4, len);
-	p16(p->d + 6, cid);
-	memcpy(p->d + 8, d, len);
-	p->len = (u8)(len + 8);
-	b.acount++;
+	p16(h, len);
+	p16(h + 2, cid);
+	for (at = 0; at < total; at += n) {
+		packet *p = &b.aq[(b.ahead + b.acount) % ACLQ];
+
+		n = total - at < FRAGMENT ? total - at : FRAGMENT;
+		p16(p->d, b.handle | (at ? 0x1000 : 0));
+		p16(p->d + 2, n);
+		for (i = 0; i < n; i++)
+			p->d[4 + i] = at + i < 4 ? h[at + i] : d[at + i - 4];
+		p->len = (u8)(n + 4);
+		b.acount++;
+	}
 	pump_acl();
 	return 0;
 }
@@ -435,26 +545,68 @@ static void encrypt(const u8 rnd[8], const u8 ediv[2], const u8 key[16])
 
 static void pair(void)
 {
-	/* no input or output, bonding, 16 byte key; the other side sends its key
-	   and its address */
-	static const u8 req[7] = { 1, 3, 0, 1, 16, 0, 3 };
+	/* no input or output, bonding and Secure Connections, 16 byte key; the
+	   other side sends its key (legacy) and its address */
+	static const u8 req[7] = { 1, 3, 0, 9, 16, 0, 3 };
+	u32 i;
 
 	b.pairing = 1;
 	memcpy(b.preq, req, 7);
 	memset(&b.fresh, 0, sizeof(b.fresh));
 	b.fresh.addr_type = b.peer_type;
 	memcpy(b.fresh.addr, b.peer, 6);
-	command(OP_LE_RAND, 0, 0);
-	command(OP_LE_RAND, 0, 0);
+	for (i = 0; i < RANDOMS; i++)
+		command(OP_LE_RAND, 0, 0);
 	l2cap(CID_SMP, req, 7);
+}
+
+static void addresses(u8 a[7], u8 z[7])
+{
+	memcpy(a, b.me, 6);
+	a[6] = 0;
+	memcpy(z, b.peer, 6);
+	z[6] = b.peer_type;
+}
+
+/* 2.3.5.6: sends whatever can be sent by now */
+static void sc_step(void)
+{
+	static const u8 none[16];
+	u8 p[65], a[7], z[7];
+
+	if (b.have_rand != RANDOMS || !b.have_pres)
+		return;
+	if (!b.sent_pk) {
+		b.sent_pk = 1;
+		b.key[31] &= 0x7f;               /* below the order of the curve */
+		if (p256_public(b.key, b.pk) != 0) {
+			drop("no key");
+			return;
+		}
+		p[0] = 0x0c;
+		memcpy(p + 1, b.pk, 64);
+		l2cap(CID_SMP, p, 65);
+	}
+	if (b.check_ok && !b.sent_check) {
+		b.sent_check = 1;
+		addresses(a, z);
+		ble_f5(b.dh, b.mrand, b.srand, a, z, b.mackey, b.fresh.ltk);
+		p[0] = 0x0d;
+		ble_f6(b.mackey, b.mrand, b.srand, none, b.preq + 1, a, z, p + 1);
+		l2cap(CID_SMP, p, 17);
+	}
 }
 
 static void send_confirm(void)
 {
 	u8 p[17];
 
-	if (b.have_rand != 2 || !b.have_pres)
+	if (b.have_rand != RANDOMS || !b.have_pres)
 		return;
+	if (b.sc) {
+		sc_step();
+		return;
+	}
 	p[0] = 3;
 	ble_c1(b.mrand, b.preq, b.pres, 0, b.me, b.peer_type, b.peer, p + 1);
 	l2cap(CID_SMP, p, 17);
@@ -467,7 +619,7 @@ static void keys_done(void)
 	if (!b.encrypted || (b.got_keys & b.want_keys) != b.want_keys)
 		return;
 	b.pairing = 0;
-	if (b.got_keys & 1) {
+	if (b.sc || (b.got_keys & 1)) {
 		b.fresh.valid = 1;
 		b.bond = b.fresh;
 		ble_on_bond(&b.bond);
@@ -476,13 +628,24 @@ static void keys_done(void)
 	discover();
 }
 
+/* The controller has answered on the new link.  Asking for encryption before
+   that made a paired Xbox controller go silent. */
+static void secure(void)
+{
+	b.wait_features = 0;
+	if (b.bond.valid && b.bond.addr_type == b.peer_type && !memcmp(b.bond.addr, b.peer, 6))
+		encrypt(b.bond.rand, b.bond.ediv, b.bond.ltk);
+	else
+		pair();
+}
+
 static void smp(const u8 *d, u32 len)
 {
-	static const u8 none[8];
-	static const u8 size[12] = { 0, 7, 7, 17, 17, 2, 17, 11, 17, 8, 17, 2 };
-	u8 p[17];
+	static const u8 none[16];
+	static const u8 size[15] = { 0, 7, 7, 17, 17, 2, 17, 11, 17, 8, 17, 2, 65, 17, 2 };
+	u8 p[17], a[7], z[7];
 
-	if (len < 1 || d[0] > 11 || len != size[d[0]] || !d[0])
+	if (len < 1 || d[0] > 14 || len != size[d[0]] || !d[0])
 		return;
 	if (d[0] == 0x0b)                        /* "please encrypt": under way already */
 		return;
@@ -496,8 +659,9 @@ static void smp(const u8 *d, u32 len)
 			break;
 		memcpy(b.pres, d, 7);
 		b.have_pres = 1;
-		b.want_keys = (u8)(d[6] & 3);
-		ble_log("ble: pairing, features %02x, keys %02x", d[3], d[6]);
+		b.sc = (d[3] & 8) != 0;
+		b.want_keys = (u8)(d[6] & (b.sc ? 2 : 3));
+		ble_log("ble: pairing%s, features %02x, keys %02x", b.sc ? " (secure connections)" : "", d[3], d[6]);
 		if (d[4] != 16) {
 			drop("short key offered");
 			break;
@@ -505,7 +669,7 @@ static void smp(const u8 *d, u32 len)
 		send_confirm();
 		break;
 	case 3:
-		if (!b.have_pres || b.have_rand != 2 || b.have_conf)
+		if (!b.have_pres || b.have_rand != RANDOMS || b.have_conf || (b.sc && !b.have_peer_pk))
 			break;
 		memcpy(b.sconf, d + 1, 16);
 		b.have_conf = 1;
@@ -518,24 +682,63 @@ static void smp(const u8 *d, u32 len)
 			break;
 		b.have_conf = 2;
 		memcpy(b.srand, d + 1, 16);
+		if (b.sc) {
+			ble_f4(b.peer_pk, b.pk, b.srand, 0, p);
+			if (memcmp(p, b.sconf, 16) != 0) {
+				drop("pairing check failed");
+				break;
+			}
+			b.check_ok = 1;
+			sc_step();
+			break;
+		}
 		ble_c1(b.srand, b.preq, b.pres, 0, b.me, b.peer_type, b.peer, p);
 		if (memcmp(p, b.sconf, 16) != 0) {
 			drop("pairing check failed");
 			break;
 		}
 		ble_s1(b.srand, b.mrand, p);
+		/* the keys come over another endpoint than the "encrypted" event and may
+		   be here first */
+		b.have_conf = 3;
 		encrypt(none, none, p);
+		break;
+	case 0x0c:
+		if (!b.sc || !b.sent_pk || b.have_peer_pk)
+			break;
+		if (!memcmp(d + 1, b.pk, 32)) {
+			drop("our own key came back");
+			break;
+		}
+		memcpy(b.peer_pk, d + 1, 64);
+		if (p256_shared(b.key, b.peer_pk, b.dh) != 0) {
+			drop("bad key from the controller");
+			break;
+		}
+		b.have_peer_pk = 1;
+		break;
+	case 0x0d:
+		if (!b.sent_check || b.have_conf != 2)
+			break;
+		addresses(a, z);
+		ble_f6(b.mackey, b.srand, b.mrand, none, b.pres + 1, z, a, p);
+		if (memcmp(p, d + 1, 16) != 0) {
+			drop("pairing check failed");
+			break;
+		}
+		b.have_conf = 3;
+		encrypt(none, none, b.fresh.ltk);
 		break;
 	case 5:
 		ble_log("ble: the controller refused pairing, reason %u", d[1]);
 		drop("not paired");
 		break;
 	case 6:
-		if (b.encrypted)
+		if (b.have_conf == 3 && !b.sc)
 			memcpy(b.fresh.ltk, d + 1, 16);
 		break;
 	case 7:
-		if (!b.encrypted)
+		if (b.have_conf != 3 || b.sc)
 			break;
 		memcpy(b.fresh.ediv, d + 1, 2);
 		memcpy(b.fresh.rand, d + 3, 8);
@@ -543,7 +746,7 @@ static void smp(const u8 *d, u32 len)
 		keys_done();
 		break;
 	case 9:
-		if (!b.encrypted)
+		if (b.have_conf != 3)
 			break;
 		b.fresh.addr_type = d[1];
 		memcpy(b.fresh.addr, d + 2, 6);
@@ -985,6 +1188,12 @@ static void advert(u8 kind, u8 type, const u8 *addr, const u8 *d, u32 len)
 		if ((d[i + 1] == 0x08 || d[i + 1] == 0x09) && n >= 5 && !memcmp(v, "Xbox", 4))
 			s->xbox = 1;
 	}
+	n = 0x80 | s->flags << 3 | s->conn << 2 | s->hid << 1 | s->xbox;
+	if (s->xbox && (s->hid || s->conn) && s->told != (u8)n && b.logged < 40) {
+		s->told = (u8)n;
+		b.logged++;
+		ble_log("ble: seen: kind %u, flags %02x, connectable %u, input device %u", kind, s->flags, s->conn, s->hid);
+	}
 	/* bits 0 and 1 of the flags: it is in pairing mode, not looking for the
 	   console or PC it belongs to */
 	if (s->conn && s->xbox && s->hid && (s->flags & 3)) {
@@ -1060,8 +1269,8 @@ static void command_done(u16 op, u8 status, const u8 *r, u32 len)
 		scan();
 		break;
 	case OP_LE_RAND:
-		if (b.pairing && b.have_rand < 2 && len >= 8 && !status) {
-			memcpy(b.mrand + 8 * b.have_rand, r, 8);
+		if (b.pairing && b.have_rand < RANDOMS && len >= 8 && !status) {
+			memcpy(b.have_rand < 2 ? b.mrand + 8 * b.have_rand : b.key + 8 * (b.have_rand - 2), r, 8);
 			b.have_rand++;
 			send_confirm();
 		}
@@ -1175,10 +1384,11 @@ static void event(const u8 *e, u32 len)
 			}
 			ble_log("ble: connected, interval %u x 1.25 ms", g16(d + 12));
 			set_state(BLE_SECURE);
-			if (b.bond.valid && b.bond.addr_type == b.peer_type && !memcmp(b.bond.addr, b.peer, 6))
-				encrypt(b.bond.rand, b.bond.ediv, b.bond.ltk);
-			else
-				pair();
+			b.wait_features = 1;
+			command(OP_LE_FEATURES, d + 2, 2);
+		} else if (d[0] == 0x04 && len >= 4 && g16(d + 2) == b.handle) {
+			if (b.state == BLE_SECURE && b.wait_features)
+				secure();
 		} else if (d[0] == 0x03 && len >= 10 && !d[1])
 			ble_log("ble: interval now %u x 1.25 ms, latency %u", g16(d + 4), g16(d + 6));
 		break;
@@ -1239,6 +1449,8 @@ void ble_tick(u32 ms)
 	}
 	pump_commands();
 	pump_acl();
+	if (b.state == BLE_SECURE && b.wait_features && b.state_ms > FEATURE_WAIT)
+		secure();
 	if (b.state_ms <= STEP_TIMEOUT)
 		return;
 	if (b.state == BLE_CONNECT) {

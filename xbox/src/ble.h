@@ -42,5 +42,10 @@ void ble_aes(const u8 key[16], const u8 in[16], u8 out[16]);   /* least signific
 void ble_c1(const u8 r[16], const u8 preq[7], const u8 pres[7], u8 iat, const u8 ia[6],
             u8 rat, const u8 ra[6], u8 out[16]);
 void ble_s1(const u8 srand[16], const u8 mrand[16], u8 out[16]);
+void ble_f4(const u8 u[32], const u8 v[32], const u8 x[16], u8 z, u8 out[16]);
+void ble_f5(const u8 w[32], const u8 n1[16], const u8 n2[16], const u8 a1[7], const u8 a2[7],
+            u8 mackey[16], u8 ltk[16]);
+void ble_f6(const u8 w[16], const u8 n1[16], const u8 n2[16], const u8 r[16], const u8 io[3],
+            const u8 a1[7], const u8 a2[7], u8 out[16]);
 
 #endif

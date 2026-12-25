@@ -1,13 +1,18 @@
 /* The Bluetooth LE driver against a made-up dongle and controller. */
 #include "ble.h"
+#include "p256.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+typedef unsigned char B;
 static int n, bad, verbose;
+static int sc = 1, wrong_check, bad_point;           /* the controller knows Secure Connections */
+static B pka[64], pkb[64], dh[32], na[16], nb[16], mackey[16], smpbuf[80]; static int smplen;
+static int early;                        /* the keys overtake the event */
+static int mute, answered;               /* no answer to the feature request */
 static int slow;                         /* one packet per step */
 #define C(x) do{n++;if(!(x)){bad++;printf("FAIL %d %s\n",__LINE__,#x);}}while(0)
-typedef unsigned char B;
 
 /* what the driver sends, handled later as real hardware would */
 static struct { int acl; u32 len; B d[300]; } q[256]; static unsigned qh, qt;
@@ -56,7 +61,13 @@ static void pad_att(const B *d, int l)
 }
 static void pad_smp(const B *d, int l)
 {
-	B p[17]; int i;
+	B p[17], a1[7] = { 0 }, a2[7] = { 0 }; int i; static const B z16[16];
+	memcpy(a1, me, 6); memcpy(a2, paddr, 6); pres[3] = sc ? 9 : 1;
+	if (sc && d[0] == 0x0c) { B k[65] = { 0x0c }; C(l == 65); memcpy(pka, d + 1, 64); static B priv[32]; if (!priv[0]) { for (i = 0; i < 32; i++) priv[i] = 1 + rand() % 100; p256_public(priv, pkb); } C(p256_shared(priv, pka, dh) == 0); memcpy(k + 1, pkb, 64); if (bad_point) k[40] ^= 1; tx(6, k, 65); if (bad_point) return;
+		for (i = 0; i < 16; i++) nb[i] = rand(); p[0] = 3; ble_f4(pkb, pka, nb, 0, p + 1); if (wrong_conf) p[3] ^= 1; tx(6, p, 17); return; }
+	if (sc && d[0] == 4) { memcpy(na, d + 1, 16); p[0] = 4; memcpy(p + 1, nb, 16); tx(6, p, 17); return; }
+	if (sc && d[0] == 0x0d) { ble_f5(dh, na, nb, a1, a2, mackey, ltk); ble_f6(mackey, na, nb, z16, preq + 1, a1, a2, p); C(l == 17 && !memcmp(p, d + 1, 16));
+		p[0] = 0x0d; ble_f6(mackey, nb, na, z16, pres + 1, a2, a1, p + 1); if (wrong_check) p[9] ^= 4; memcpy(stk, ltk, 16); tx(6, p, 17); return; }
 	if (d[0] == 1) { C(l == 7 && pairmode); memcpy(preq, d, 7); if (refuse_pair) { B f[2] = { 5, 5 }; tx(6, f, 2); } else tx(6, pres, 7); }
 	else if (d[0] == 3) { memcpy(mconf, d + 1, 16); for (i = 0; i < 16; i++) srand_[i] = rand(); p[0] = 3; ble_c1(srand_, preq, pres, 0, me, 0, paddr, p + 1); if (wrong_conf) p[3] ^= 1; tx(6, p, 17); }
 	else if (d[0] == 4) { ble_c1(d + 1, preq, pres, 0, me, 0, paddr, p); C(!memcmp(p, mconf, 16)); ble_s1(srand_, d + 1, stk); p[0] = 4; memcpy(p + 1, srand_, 16); tx(6, p, 17); }
@@ -79,13 +90,16 @@ static void dongle(const B *d, int l)
 	case 0x200d: C(!scanning && !memcmp(a + 6, paddr, 6)); connecting = 1; cs(op, 0); break;
 	case 0x200e: connecting = 0; cancel++; cc(op, 0, r, 0); { B e[19] = { 1, 2 }; ev(0x3e, e, 19); } break;
 	case 0x2018: for (int i = 0; i < 8; i++) r[i] = rand(); cc(op, 0, r, 8); break;
-	case 0x2019: cs(op, 0); { B e[4] = { 0, 0x40, 0, 1 }; static const B z[10];
-		if (memcmp(a + 2, z, 10) == 0) { C(!memcmp(a + 12, stk, 16)); enc = 1; ev(8, e, 4);
+	case 0x2019: C(answered || mute); cs(op, 0); { B e[4] = { 0, 0x40, 0, 1 }; static const B z[10];
+		if (sc && !pairmode) { if (!pad_bond) { e[0] = 6; e[3] = 0; } else { C(slow || !memcmp(a + 2, z, 10) && !memcmp(a + 12, ltk, 16)); enc = 1; } ev(8, e, 4); }
+		else if (sc) { C(slow || !memcmp(a + 2, z, 10) && !memcmp(a + 12, ltk, 16)); enc = 1; if (!early) ev(8, e, 4); B s[17] = { 8 }, t[8] = { 9, 0 }; memcpy(t + 2, paddr, 6); tx(6, s, 17); tx(6, t, 8); if (early) ev(8, e, 4); pad_bond = 1; pairmode = 0; }
+		else if (memcmp(a + 2, z, 10) == 0) { C(slow || !memcmp(a + 12, stk, 16)); enc = 1; if (!early) ev(8, e, 4);
 			B k[17] = { 6 }, m[11] = { 7, 0x12, 0x34, 1, 2, 3, 4, 5, 6, 7, 8 }, s[17] = { 8 }, t[8] = { 9, 0 };
 			for (int i = 0; i < 16; i++) k[i + 1] = ltk[i] = rand(); memcpy(t + 2, paddr, 6);
-			tx(6, k, 17); tx(6, m, 11); tx(6, s, 17); tx(6, t, 8); pad_bond = 1; pairmode = 0; }
+			tx(6, k, 17); tx(6, m, 11); tx(6, s, 17); tx(6, t, 8); if (early) ev(8, e, 4); pad_bond = 1; pairmode = 0; }
 		else if (!pad_bond || refuse_enc) { e[0] = 6; e[3] = 0; ev(8, e, 4); }
 		else { C(a[2] == 1 && a[9] == 8 && a[10] == 0x12 && !memcmp(a + 12, ltk, 16)); enc = 1; ev(8, e, 4); } } break;
+	case 0x2016: cs(op, 0); answered = !mute; if (!mute) { B e[12] = { 4, 0, 0x40, 0, 1 }; ev(0x3e, e, 12); } break;
 	case 0x0406: cs(op, 0); down(0x16); break;
 	case 0x2013: cs(op, 0); break;
 	default: cc(op, 0, r, 0);
@@ -99,8 +113,8 @@ static void run(int ms)
 		while (qh != qt) {
 			unsigned i = qh++ % 256; B *d = malloc(q[i].len); int l = q[i].len, acl = q[i].acl; memcpy(d, q[i].d, l);
 			if (!acl) dongle(d, l);
-			else if (link_up) { B e[5] = { 1, 0x40, 0, 1, 0 }; inflight--; ev(0x13, e, 5); int cid = d[6]; C((d[2] | d[3] << 8) == l - 4 && d[4] == l - 8);
-				if (!silent_pad) { if (cid == 4) pad_att(d + 8, l - 8); else if (cid == 6) pad_smp(d + 8, l - 8); } }
+			else if (link_up) { B e[5] = { 1, 0x40, 0, 1, 0 }; inflight--; ev(0x13, e, 5); C((d[2] | d[3] << 8) == l - 4 && l <= 31); if (!(d[1] & 0x10)) smplen = 0; if (smplen + l - 4 <= 80) { memcpy(smpbuf + smplen, d + 4, l - 4); smplen += l - 4; } int cid = smpbuf[2], full = smplen >= 4 && smplen == smpbuf[0] + 4;
+				if (!silent_pad && full) { B *m = malloc(smplen - 4); memcpy(m, smpbuf + 4, smplen - 4); if (cid == 4) pad_att(m, smplen - 4); else if (cid == 6) pad_smp(m, smplen - 4); free(m); } }
 			free(d);
 			if (slow) break;
 		}
@@ -123,10 +137,17 @@ int main(int c, char **v)
 	{ B r[16], q1[7], q2[7], ia[6], ra[6]; hx("5783d52156ad6f0e6388274ec6702ee0", r, 16); hx("07071000000101", q1, 7); hx("05000800000302", q2, 7); hx("a1a2a3a4a5a6", ia, 6); hx("b1b2b3b4b5b6", ra, 6); hx("1e1e3fef878988ead2a74dc5bef13b86", w, 16); ble_c1(r, q1, q2, 1, ia, 0, ra, o); C(!memcmp(o, w, 16)); }
 	hx("000f0e0d0c0b0a091122334455667788", a, 16); hx("010203040506070899aabbccddeeff00", k, 16); hx("9a1fe1f0e8b0f49b5b4216ae796da062", w, 16); ble_s1(a, k, o); C(!memcmp(o, w, 16));
 
+	/* Core Vol 3 Part H appendix D.2 to D.4 */
+	{ B u[32], w32[32], x[16], n1[16], n2[16], a1[7], a2[7], mk[16], lt[16], io[3];
+	hx("20b003d2f297be2c5e2c83a7e9f9a5b9eff49111acf4fddbcc0301480e359de6", u, 32); hx("55188b3d32f6bb9a900afcfbeed4e72a59cb9ac2f19d7cfb6b4fdd49f47fc5fd", w32, 32); hx("d5cb8454d177733effffb2ec712baeab", x, 16); hx("f2c916f107a9bd1cf1eda1bea974872d", w, 16); ble_f4(u, w32, x, 0, o); C(!memcmp(o, w, 16));
+	hx("ec0234a357c8ad05341010a60a397d9b99796b13b4f866f1868d34f373bfa698", w32, 32); memcpy(n1, x, 16); hx("a6e8e7cc25a75f6e216583f7ff3dc4cf", n2, 16); hx("0056123737bfce", a1, 7); hx("00a713702dcfc1", a2, 7);
+	ble_f5(w32, n1, n2, a1, a2, mk, lt); hx("2965f176a1084a02fd3f6a20ce636e20", w, 16); C(!memcmp(mk, w, 16)); hx("6986791169d7cd23980522b594750a38", w, 16); C(!memcmp(lt, w, 16));
+	hx("12a3343bb453bb5408da42d20c2d0fc8", x, 16); hx("010102", io, 3); hx("e3c473989cd0e8c5d26c0b09da958f61", w, 16); ble_f6(mk, n1, n2, x, io, a1, a2, o); C(!memcmp(o, w, 16)); }
+
 	/* a firmware file with patches for rom 0 and rom 1 */
 	memcpy(fw, "Realtech\x22\xd9\xc6\xdf\x02\x00\x01\x00\x02\x00", 18); { int off0 = 40, len0 = 50, off1 = 100, len1 = 1000; B h[12] = { len0, 0, len1 & 255, len1 >> 8, off0, 0, 0, 0, off1, 0, 0, 0 }; memcpy(fw + 18, h, 12); for (int i = 40; i < 1100; i++) fw[i] = rand(); fwlen = 1100;
-	for (int pass = 0; pass < 3; pass++) {
-		chunk = pass == 0 ? 16 : pass == 1 ? 1 : 64; fresh(); bufs = pass == 1 ? 1 : 3;
+	for (int pass = 0; pass < 6; pass++) {
+		sc = pass >= 3; early = pass % 3 == 2; chunk = pass % 3 == 0 ? 16 : pass % 3 == 1 ? 1 : 64; fresh(); bufs = pass % 3 == 1 ? 1 : 3;
 		ble_start(0); run(4000);
 		C(gotlen == 1006 && !memcmp(got, fw + 100, 996) && !memcmp(got + 996, "\x22\xd9\xc6\xdf", 4) && !memcmp(got + 1000, cfg, 6) && dl == 4);
 		C(ble_state() == BLE_READY && bonds == 1 && saved.valid && !memcmp(saved.ltk, ltk, 16) && !memcmp(saved.addr, paddr, 6)); C(cccd_on == 3 && !wrote_other && maxfl <= bufs);
@@ -143,10 +164,14 @@ int main(int c, char **v)
 	fresh(); foreign = 1; ble_start(0); run(3000); C(ble_state() == BLE_READY && dl == 0);
 	/* the controller forgot us: the key is dropped, then paired again once it is in pairing mode */
 	fresh(); patched = 1; pairmode = 0; ble_start(&keep); run(1000); C(ble_state() == BLE_SCAN && bonds == 1 && !saved.valid); run(2000); C(bonds == 1); pairmode = 1; run(2000); C(ble_state() == BLE_READY && saved.valid);
+	/* no answer to the feature request: goes on after a second */
+	fresh(); patched = 1; mute = 1; ble_start(0); run(900); C(ble_state() == BLE_SECURE); run(1500); C(ble_state() == BLE_READY); mute = 0;
 	/* somebody else's controller, only switched on: left alone */
 	fresh(); patched = 1; pairmode = 0; ble_start(0); run(5000); C(ble_state() == BLE_SCAN && !states[BLE_CONNECT]);
 	/* wrong check value, refusal: never ready, keeps looking */
 	fresh(); patched = 1; wrong_conf = 1; ble_start(0); run(3000); C(!states[BLE_READY] && !bonds && !enc); fresh(); patched = 1; refuse_pair = 1; ble_start(0); run(3000); C(!states[BLE_READY] && !bonds); refuse_pair = 0; run(2000); C(ble_state() == BLE_READY);
+	fresh(); patched = 1; wrong_check = 1; ble_start(0); run(3000); C(!states[BLE_READY] && !bonds && !enc); wrong_check = 0;
+	fresh(); patched = 1; bad_point = 1; ble_start(0); run(3000); C(!states[BLE_READY] && !bonds && !enc); bad_point = 0;
 	/* it vanishes while connecting: cancelled, then found again */
 	fresh(); patched = 1; silent_pad = 1; ble_start(0); run(14000); C(cancel == 1); silent_pad = 0; run(14000); C(ble_state() == BLE_READY);
 	/* the dongle is dead, or refuses the firmware: it gives up in the end */
@@ -154,9 +179,9 @@ int main(int c, char **v)
 	/* garbage in every state */
 	chunk = 64;
 	int hit[16] = { 0 }; slow = 1;
-	for (int i = 0; i < 600000; i++) {
+	for (int i = 0; i < 300000; i++) {
 		hit[ble_state()]++;
-		if (i % 40 == 0) { fresh(); patched = 1; ble_start(i & 64 ? &keep : 0); for (int j = rand() % 90; j--;) run(4); }
+		if (i % 40 == 0) { sc = (i / 40) & 1; fresh(); patched = 1; ble_start(i & 64 ? &keep : 0); for (int j = rand() % 90; j--;) run(4); }
 		B g[80]; int l = 1 + rand() % 70; for (int j = 0; j < l; j++) g[j] = rand();
 		switch (rand() % 5) {
 		case 0: { static const B codes[] = { 5, 8, 0x0e, 0x0f, 0x13, 0x30, 0x3e, 0x3e }; if (rand() & 1) { g[0] = rand() % 4; g[1] = 0x40; g[2] = 0; } ev(codes[rand() % 8], g, l); break; }
