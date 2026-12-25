@@ -91,6 +91,23 @@ changes. While a motor is on it is sent again every 2 s: without that, long stea
 rumbles stopped in the middle. SDL does the same because the DualShock 4 ends a
 rumble by itself after about 5 s.
 
+`rotors()` imitates the DualShock 3's heavy motor. Measured with `hen/dev/rotor.py`: a
+DualShock 3 lying on a DualSense, felt by the DualSense's accelerometer over USB, one
+controller of each kind, few repeats. Times are from the request to 63 % of the final
+strength, and from the stop to 37 %:
+
+| Request | DualShock 3 | DualSense, value sent as is | DualSense with `rotors()` |
+|---|---|---|---|
+| 255 | 165 / 155 ms | 115 / 320 ms | 145 / 325 ms |
+| 128 | 230 / 245 ms | 85 / 205 ms | 130 / 155 ms |
+| 80 or less | does not start | 44 % of full at value 1, then linear | below 64 silent, 64..104 weakest |
+
+`spin_ms` is the time constant of speeding up and `large_min` the weakest request
+played; both 0 sends the request as it is. 64 instead of 80 is deliberate: The Last of Us
+asks for 76 on a dirt road. The light motor measured much weaker on the DualShock 3, but
+that value is not reliable enough to use. A DualShock 3 on a PC ignores motor commands
+until its PS button is pressed.
+
 ## Motion
 
 One report arrives every 11.25 ms and the newest sample is returned on each read, so

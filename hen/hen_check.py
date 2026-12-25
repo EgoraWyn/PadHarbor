@@ -88,6 +88,15 @@ def main():
             need(q(p) >> 28 == K >> 28, f'object   {n[:-3]:9s} {q(p):#x}')
     a = c['DS5K_FN_ALLOC']
     need(w(a) != 0, f'allocator {a:#x} starts with {w(a):#010x} (PS3HEN calls it too)')
+    print('-- required by the safety switch (ds5k_auto.bin)')
+    g = dict(re.findall(r'#define (GUARD_\w+)\s+(0x[0-9A-Fa-f]+)', (HDR.parent / 'guard.h').read_text()))
+    for n, want in re.findall(r'\.long (GUARD_FN_\w+),\s*(0x[0-9A-Fa-f]+)', (HDR.parent / 'guard.S').read_text()):
+        a, h = int(g[n], 16), 0
+        for i in range(16):
+            h = (h * 31 + w(a + 4 * i)) & 0xFFFFFFFF
+        need(h == int(want, 16), f'function {n[9:]:8s} {a:#x}: fingerprint {h:#010x}')
+    a = int(g['GUARD_FS_SLOT'], 16)
+    need(q(a) == K + int(g['GUARD_FS_PP'], 16), f'file system {a:#x} -> {q(a):#x}')
     print('-- device fields (loads and stores in the HID gamepad driver)')
     seen = {}
     for a in range(*DRIVER, 4):

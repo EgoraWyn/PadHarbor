@@ -163,8 +163,13 @@ static __attribute__((noinline)) void send_output(struct ds5k_ctx *c, struct ds5
 	}
 	if (c->enable & DS5K_EN_RUMBLE) {
 		m[0] = 0x03;                         /* compatible vibration, haptics select */
+#ifdef DS5K_HEN
+		m[2] = s->sent_small;                /* set by rotors() */
+		m[3] = s->sent_large;
+#else
 		m[2] = s->small ? c->rumble_small : 0;   /* right: high frequency */
 		m[3] = s->large;                     /* left: low frequency */
+#endif
 	}
 	if (leds) {      /* only when they change: each update fades them in again */
 		m[1] = 0x14;                         /* lightbar, player indicator */
@@ -213,12 +218,47 @@ sent:
 	c->last_send_ret = (s32)r;
 	c->n_send++;
 	s->last_send_tb = timebase();
+#ifndef DS5K_HEN
 	s->sent_small = s->small;
 	s->sent_large = s->large;
+#endif
 	s->pending = r < 0;                  /* failed: try again after the gap */
 	if (leds && r >= 0)
 		s->led_port = s->port;
 }
+
+#ifdef DS5K_HEN
+/* Heavy motor as measured on a DS3 (hen/dev/rotor.py): it takes time to speed
+ * up, the longer the weaker the request, and does not turn at all below about a
+ * quarter of the range. The DualSense starts at 44 % of full strength with the
+ * value 1 and slows down by itself, later than a DS3: nothing is added there. */
+static __attribute__((noinline)) void rotors(struct ds5k_ctx *c, struct ds5k_slot *s, u64 now)
+{
+	int n = (int)(s - c->slot);
+	u64 dt = now - c->rotor[n].tb, tau = (u64)c->spin_ms * TB_PER_MS;
+	s32 d = (s->large << 16) - c->rotor[n].v, out;
+	u8 small = s->small ? c->rumble_small : 0;
+
+	c->rotor[n].tb = now;
+	if (d > 3 << 16 && dt < tau)
+		d = (s32)((u64)d * dt / tau);
+	c->rotor[n].v += d;
+	out = c->rotor[n].v >> 16;
+	if (c->large_min) {
+		if (out < c->large_min)
+			out = 0;
+		else if ((out = (out - 104) * 3) < 1)
+			out = 1;
+		else if (out > 255)
+			out = 255;
+	}
+	if (out != s->sent_large || small != s->sent_small) {
+		s->sent_large = (u8)out;
+		s->sent_small = small;
+		s->pending = 1;
+	}
+}
+#endif
 
 static inline s16 le16(const u8 *p)
 {
@@ -472,9 +512,12 @@ long ds5k_report(u64 dev, u8 *buf, u64 len, u64 flag, u64 base)
 		B8(dev, DEV_RUMBLE) = 0;
 		s->small = B8(dev, DEV_MOTORS);
 		s->large = B8(dev, DEV_MOTORS + 1);
-		if (s->small != s->sent_small || s->large != s->sent_large)
+		if (!HEN && (s->small != s->sent_small || s->large != s->sent_large))
 			s->pending = 1;
 	}
+#ifdef DS5K_HEN
+	rotors(c, s, now);
+#endif
 	/* the pad ends a rumble by itself after some seconds: refresh it (as SDL) */
 	if (HEN && (s->sent_small | s->sent_large) &&
 	    now - s->last_send_tb > RUMBLE_KEEP_MS * TB_PER_MS)
@@ -501,9 +544,11 @@ long ds5k_report(u64 dev, u8 *buf, u64 len, u64 flag, u64 base)
 				send_output(c, s, dev, !s->ext);
 				s->ext = 1;
 			}
+#ifndef DS5K_HEN                             /* only ds5p sets c->wake */
 			if (buf[10] & 1 && s->off == 1 && c->wake &&
 			    CALL3(DS5K_OPD_TIMER, DEFER_US, c->wake, dev) == 0)
 				s->off = 2;
+#endif
 			/* still through the kernel: it queues the next read */
 			return CALL4(c->orig_report, dev, buf, len, flag);
 		}
@@ -822,6 +867,8 @@ long payload_entry(u64 base, u64 *stubs)
 		c->rumble_small = 0xC0;
 #ifdef DS5K_HEN
 	c->rx_ok = 0;
+	c->spin_ms = SPIN_MS;
+	c->large_min = LARGE_MIN;
 #else
 	c->rx_ok = enlarge_rx(c);
 #endif

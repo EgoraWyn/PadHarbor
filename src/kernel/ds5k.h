@@ -235,6 +235,14 @@ struct ds5k_ctx {
 	/* motion tunables, poked live; 0 = off */
 	s32 lead_ms;        /* look ahead with the gyro, against smoothing in games */
 	s32 trim[2];        /* added to raw accel X (roll), Z (pitch): neutral position */
+	/* heavy rumble motor as in a DS3, poked live, 0 = off (see rotors()) */
+	u32 pad2;
+	s32 spin_ms;        /* time constant of speeding up */
+	s32 large_min;      /* weakest request that turns it; also: use the curve */
+	struct {
+		u64 tb;
+		s32 v;      /* speed now, 16.16 */
+	} rotor[DS5K_SLOTS];
 #endif
 };
 

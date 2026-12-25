@@ -258,12 +258,13 @@ static long f_l2cap(u64 mac, u64 dir, u64 ch, u8 *p, u64 len)
 }
 static long f_zero(void) { return 0; }
 static int alloc_fail, n_alloc;
+static u64 alloc_also;                       /* a second size, for test_guard.c */
 static u64 f_alloc(u64 size, u64 pool)
 {
 	void *p;
 
 	n_alloc++;
-	if (alloc_fail || size != DS5K_HEN_ALLOC || pool != 0x27)
+	if (alloc_fail || (size != DS5K_HEN_ALLOC && size != alloc_also) || pool != 0x27)
 		return 0;
 	p = mmap(PTR(DS5K_BASE + 0x2000000 + 0x4000 * n_alloc), 0x3000, PROT_READ | PROT_WRITE | PROT_EXEC,
 	         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -540,6 +541,75 @@ static unsigned long tb(void)
 
 /* steps until something is sent: 1 = due ms after the last send, 0 = nothing
  * for 1.5 x ms, -1 = too early */
+static int bt_wait_send(struct bt *b, unsigned long ms);
+
+/* one request: strength after each report, against a first-order motor */
+static void rotor_run(struct bt *b, int small, int large, double tau)
+{
+	double from = b->last_large, ms = 0, t63 = 0;
+	unsigned long t0 = tb(), end = t0 + (unsigned long)(tau * 8 * TB_PER_MS);
+	int last = b->last_large, mid = 0, down = large < last;
+
+	dev[0][DEV_RUMBLE] = 1; dev[0][DEV_MOTORS] = (u8)small; dev[0][DEV_MOTORS + 1] = (u8)large;
+	while (tb() < end) {
+		unsigned long a = tb();
+		int sent = n_l2cap;
+		bt_step(b, 1, 0);
+		if (n_l2cap == sent)
+			continue;
+		ms = (double)(a - t0) / TB_PER_MS;
+		CHECK(down ? b->last_large == large : b->last_large >= last && b->last_large <= large,
+		      "motor: %d after %d towards %d", b->last_large, last, large);
+		last = b->last_large;
+		if (!t63 && (last - from) / (large - from) >= 0.632)
+			t63 = ms;
+		mid += last != large && last != (int)from;
+	}
+	CHECK(b->last_large == large && b->last_small == (small ? 0xC0 : 0),
+	      "motor: ends at %d %x, wanted %d", b->last_large, b->last_small, large);
+	if (!down)
+		CHECK(t63 > tau * 0.9 && t63 < tau * 1.25 && mid >= 3,
+		      "motor: 63%% after %.0f ms, wanted %.0f, %d steps", t63, tau, mid);
+}
+
+static void bt_rotors(struct bt *b)
+{
+	/* requested, sent */
+	static const u8 curve[][2] = { {255, 255}, {189, 255}, {188, 252}, {128, 72}, {105, 3}, {104, 1},
+				       {76, 1}, {64, 1}, {63, 0}, {200, 255}, {1, 0}, {70, 1}, {0, 0} };
+	struct ds5k_ctx *c = ctx();
+	unsigned i;
+
+	c->spin_ms = 600;
+	bt_step(b, 1, 0);
+	for (i = 0; i < 2; i++) {
+		rotor_run(b, 1, 100, 600);
+		rotor_run(b, 1, 255, 600);
+		rotor_run(b, 0, 60, 600);
+		rotor_run(b, 0, 180, 600);
+		rotor_run(b, 0, 0, 600);
+	}
+	CHECK(bt_wait_send(b, 5000) == 0, "motor: sends at rest");
+	/* a stop halfway up, with a full send queue */
+	dev[0][DEV_RUMBLE] = 1; dev[0][DEV_MOTORS + 1] = 255;
+	bt_step(b, 1, 0); bt_step(b, 1, 0);
+	b->tx_full = 1;
+	dev[0][DEV_RUMBLE] = 1; dev[0][DEV_MOTORS + 1] = 0;
+	for (i = 0; i < 50; i++) bt_step(b, 1, 0);
+	b->tx_full = 0; usleep(15000);
+	bt_step(b, 1, 0); bt_step(b, 1, 0);
+	CHECK(!b->last_large && !b->last_small, "motor: stuck at %d", b->last_large);
+	c->spin_ms = 0;
+	c->large_min = 64;
+	for (i = 0; i < sizeof curve / 2; i++) {
+		usleep(15000);
+		dev[0][DEV_RUMBLE] = 1; dev[0][DEV_MOTORS + 1] = curve[i][0];
+		bt_step(b, 1, 0);
+		CHECK(b->last_large == curve[i][1], "curve: %d gives %d", curve[i][0], b->last_large);
+	}
+	c->large_min = 0;
+}
+
 static int bt_wait_send(struct bt *b, unsigned long ms)
 {
 	unsigned long t = tb(), t0, el;
@@ -589,7 +659,9 @@ static void test_wrapped(int on)
 		CHECK(dev[0][DEV_PSFLAG] == (i & 1), "PS button in extended mode");
 	}
 	CHECK(ctx()->n_conv > 290 && ctx()->n_init == 0, "n_conv %u", ctx()->n_conv);
-	/* rumble on, off, and a full send queue */
+	/* rumble on, off, and a full send queue (rotor model off: as requested) */
+	CHECK(ctx()->spin_ms == SPIN_MS && ctx()->large_min == LARGE_MIN, "motor defaults");
+	ctx()->spin_ms = ctx()->large_min = 0;
 	usleep(15000);
 	dev[0][DEV_RUMBLE] = 1; dev[0][DEV_MOTORS] = 1; dev[0][DEV_MOTORS + 1] = 123;
 	bt_step(b, 1, 0);
@@ -609,6 +681,7 @@ static void test_wrapped(int on)
 	bt_step(b, 1, 0);
 	CHECK(!b->last_small && !b->last_large, "rumble stop lost when the send queue was full");
 	CHECK(bt_wait_send(b, 5000) == 0, "sends while the motors are off");
+	bt_rotors(b);
 	for (i = 0; i < 70; i++) { bt_step(b, 1, 0); if (i % 20 == 0) usleep(15000); }
 	CHECK(b->leds == 0x04, "BT player 1 LEDs %x", b->leds);
 	ioc(d, 2, pad, 0x15);

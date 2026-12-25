@@ -21,6 +21,8 @@ typedef long (*fn6)(u64, u64, u64, u64, u64, u64);
 #define TB_PER_MS   79800ULL          /* timebase 79.8 MHz */
 #define SEND_GAP_MS 10
 #define RUMBLE_KEEP_MS 2000
+#define SPIN_MS     60           /* DS3 heavy motor: speeding up, weakest request */
+#define LARGE_MIN   64
 #define INIT_GAP_MS 1000
 #define OUT_LEN     78                /* 0x31: id, seq, tag, 47 common, 24 pad, crc */
 

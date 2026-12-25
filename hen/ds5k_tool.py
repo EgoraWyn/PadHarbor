@@ -9,16 +9,18 @@ Needs Python 3 and curl on the PC, webMAN MOD (full, FTP on) on the PS3.
   ds5k_tool.py <PS3 IP> tune neutral=flat  centre = lying flat (as a DualShock 3)
   ds5k_tool.py <PS3 IP> tune lead=80       motion looks 80 ms ahead (0 = off)
   ds5k_tool.py <PS3 IP> tune gain=1.5      motion 1.5 times as strong (1 = normal)
+  ds5k_tool.py <PS3 IP> tune spin=60       heavy rumble motor: ms to speed up (0 = at once)
+  ds5k_tool.py <PS3 IP> tune weak=64       weakest heavy rumble played (0 = no DS3 curve)
 
 It changes console memory only, plus the uploaded file /dev_hdd0/tmp/ds5k_hen.bin.
 Tuning is lost when the console restarts.
 """
-import hashlib, re, struct, subprocess, sys, tempfile, time, urllib.request
+import hashlib, re, struct, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
 
 IP, K = '', 1 << 63                         # IP: first argument
 IMG = Path(__file__).resolve().parent / 'ds5k_hen.bin'
-SHA = '06f02e896cc9c948d965d0838d31556de9ef3a50e6e2533cd4e9fd48df7d75f8'
+SHA = '7a1e7259e8e14eba77b66e99bc5309d9c28f77ff7b9d47b61680659547b89e6d'
 REMOTE = '/dev_hdd0/tmp/ds5k_hen.bin'
 SLOTS = {0x356F10: 0x319A50, 0x356EE0: 0x319F18, 0x356EE8: 0x319F00, 0x356EF8: 0x319E88, 0x3578F8: 0x31D290}
 CTX, RX, ENABLE_TAIL = 0x2000, 0x2780, 0x1FF0
@@ -57,7 +59,16 @@ def ctx():
     return c
 
 
+def guard():
+    """what the safety switch of ds5k_auto.bin noted, if it was ever used"""
+    try:
+        print('autostart:', get('/dev_hdd0/tmp/ds5k_guard.txt', 10).decode('latin1').strip())
+    except urllib.error.HTTPError:
+        pass
+
+
 def status():
+    guard()
     c = ctx()
     d = peek(c, 0xA0)
     en, = struct.unpack_from('>I', d, OFF_ENABLE)
@@ -69,6 +80,8 @@ def status():
     div = struct.unpack_from('>i', d, 0x74)[0]
     lead, tx, tz = struct.unpack('>3i', peek(c + OFF_LEAD, 12))
     print(f'motion: lead {lead} ms, gain {72 / div:.2f}, neutral offset {tx}/{tz}')
+    spin, weak = struct.unpack('>2i', peek(c + OFF_SPIN, 8))
+    print(f'heavy rumble: speeds up in {spin} ms, weakest played {weak}')
     r = peek(c - CTX + RX, 4 * RXSZ)
     for i in range(4):
         be, _, hits, queued, fresh = struct.unpack_from('>QQIBB', r, i * RXSZ + 0x28)
@@ -104,6 +117,7 @@ OFF_RDQ = 0x5D8
 
 
 OFF_LEAD = 0x618
+OFF_SPIN = 0x628                            # s32: spin_ms, large_min
 
 
 def poke(a, new):
@@ -146,6 +160,11 @@ def tune(args):
             en = q(c + OFF_ENABLE) >> 32
             assert en in (31, 63), hex(en)
             poke(c + OFF_ENABLE, en << 32 | v)
+        elif k in ('spin', 'weak'):
+            v = int(v)
+            assert 0 <= v <= (500 if k == 'spin' else 104), 'spin: 0..500 ms, weak: 0..104'
+            old = q(c + OFF_SPIN)
+            poke(c + OFF_SPIN, v << 32 | u(old) if k == 'spin' else old >> 32 << 32 | v)
         elif k == 'neutral':
             if v == 'now':
                 s = []
