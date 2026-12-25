@@ -62,20 +62,41 @@ static u32 since_ms;
 static s32 type_state;        /* padtype_apply(): 0 = still to do */
 static u32 type_tries;
 
+/* After an unplug the pad stays registered this long, with nothing pressed, so
+   that a game keeps its controller and player number when the cable is put back. */
+#define HOLD_MS 15000
+static u32 hold_ms;
+
+static void log_type(void)
+{
+	log_printf("vpad: shown to games as a DualShock 3: %s", type_state > 0 ? "yes" : "no, some games may ignore it");
+}
+
 s32 vpad_connect(void)
 {
 	u32 capability = 0xFFFF;   /* every capability bit (ps3xpad, webMAN: "<< 1" below is theirs too) */
 	u32 mode = PAD_LDD_INSERT_DATA_INTO_GAME_MODE_ON;
-	s32 r, h = -1;
+	volatile s32 h = -1;       /* written by the kernel, maybe after the call */
+	s32 r, i;
 
 	if (vpad_handle >= 0)
 		return 0;
 
 	memset(reg_data, 0, sizeof(reg_data));
-	r = sys_pad_dbg_ldd_register_controller(reg_data, &h, PAD_DEV_TYPE_LDD, capability << 1);
+	type_state = 0;
+	type_tries = 0;
+	hold_ms = 0;
+	r = sys_pad_dbg_ldd_register_controller(reg_data, (s32 *)&h, PAD_DEV_TYPE_LDD, capability << 1);
 	/* The handle is written behind the call: ps3xpad waits 10 ms ("allow some
-	   time for ps3 to register ldd controller"), webMAN 500 ms. */
-	sysUsleep(50 * 1000);
+	   time for ps3 to register ldd controller"), webMAN 500 ms.  A running game
+	   looks at a new pad within a frame, so its type is changed as soon as the
+	   kernel has made the object. */
+	for (i = 0; i < 50 && type_state <= 0; i++) {
+		if (h >= 0 && type_state == 0)
+			type_state = padtype_apply(h);
+		if (type_state <= 0)
+			sysUsleep(1000);
+	}
 	log_printf("vpad: sys_pad_dbg_ldd_register_controller -> 0x%08x, handle %d", (u32)r, h);
 	if (h < 0) {
 		/* Plain library registration, without the capability word. */
@@ -86,8 +107,10 @@ s32 vpad_connect(void)
 	}
 	vpad_handle = h;
 	insert_errors = 0;
-	type_state = 0;
-	type_tries = 0;
+	if (type_state != 0) {
+		log_printf("vpad: type set after %d ms", i);
+		log_type();
+	}
 
 	r = sys_pad_dbg_ldd_set_data_insert_mode(vpad_handle, 0x100, &mode, 4);
 	log_printf("vpad: sys_pad_dbg_ldd_set_data_insert_mode -> 0x%08x", (u32)r);
@@ -112,6 +135,7 @@ void vpad_disconnect(void)
 	vpad_handle = -1;
 	vpad_port = -1;
 	last_valid = 0;
+	hold_ms = 0;
 }
 
 /* GIP stick axis: s16, right and up positive.  PS3: u8, 0x80 centre, right
@@ -229,6 +253,42 @@ void vpad_repeat(u32 ms)
 		if (type_state == 0 && ++type_tries >= 250)
 			type_state = -1;
 		if (type_state != 0)
-			log_printf("vpad: shown to games as a DualShock 3: %s", type_state > 0 ? "yes" : "no, some games may ignore it");
+			log_type();
 	}
+}
+
+/* The controller is gone: let go of everything and start the hold time. */
+void vpad_release(void)
+{
+	static const pad_state nothing;
+
+	if (vpad_handle < 0)
+		return;
+	vpad_update(&nothing);
+	hold_ms = HOLD_MS;
+	log_printf("vpad: kept for %u s", HOLD_MS / 1000);
+}
+
+/* A controller is there again.  1 = the pad was kept and goes on. */
+s32 vpad_resume(void)
+{
+	if (vpad_handle < 0 || hold_ms == 0)
+		return 0;
+	hold_ms = 0;
+	log_printf("vpad: handle %d goes on", vpad_handle);
+	return 1;
+}
+
+/* Instead of vpad_repeat() while there is no controller. */
+void vpad_hold(u32 ms)
+{
+	if (vpad_handle < 0 || hold_ms == 0)
+		return;
+	if (hold_ms <= ms) {
+		hold_ms = 0;
+		vpad_disconnect();
+		return;
+	}
+	hold_ms -= ms;
+	vpad_repeat(ms);
 }

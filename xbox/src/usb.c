@@ -354,9 +354,12 @@ static void teardown(s32 wait)
 	if (wait && dev.pending > 0)
 		log_printf("usb: %d completion callback(s) still pending after %d ms", dev.pending, TEARDOWN_WAIT_MS);
 
-	vpad_disconnect();
+	if (wait)
+		vpad_disconnect();
 
 	lock_();
+	if (!wait)
+		vpad_release();
 	dev.dev_id = -1;
 	dev.pending = 0;
 	dev.out_head = dev.out_count = 0;
@@ -487,7 +490,10 @@ static s32 on_attach(s32 dev_id)
 	/* The virtual pad is registered now, as ps3xpad does, so the port is
 	   known before the first report.  If it fails the USB side still runs
 	   and the log shows the packets: that is step 2 of the plan on its own. */
-	r = vpad_connect();
+	lock_();
+	r = vpad_resume();
+	unlock_();
+	r = r ? 0 : vpad_connect();
 	if (r != 0)
 		log_printf("usb: no virtual pad (0x%08x); input will only be logged", (u32)r);
 
@@ -533,6 +539,8 @@ void usb_repeat(u32 ms)
 	lock_();
 	if (dev.dev_id >= 0 && !dev.closing)
 		vpad_repeat(ms);
+	else if (dev.dev_id < 0)
+		vpad_hold(ms);
 	unlock_();
 }
 
@@ -597,6 +605,7 @@ void usb_unregister(void)
 		log_printf("usb: cellUsbdUnregisterExtraLdd -> 0x%08x", (u32)r);
 		registered = 0;
 	}
+	vpad_disconnect();   /* it may still be kept after an unplug */
 	if (lock_ok) {
 		sysMutexDestroy(lock);
 		lock_ok = 0;

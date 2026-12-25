@@ -154,6 +154,10 @@ void gip_handle_packet(const u8 *data, u32 len);
 
 s32  vpad_connect(void);                     /* register the virtual pad */
 void vpad_disconnect(void);                  /* unregister it */
+/* The next three with usb.c's lock held. */
+void vpad_release(void);                     /* unplugged: keep it for a while */
+s32  vpad_resume(void);                      /* plugged in again: 1 = still there */
+void vpad_hold(u32 ms);
 void vpad_update(const pad_state *s);        /* insert one report */
 
 #endif /* GIPPAD_H */

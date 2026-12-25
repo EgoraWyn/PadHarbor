@@ -8,8 +8,8 @@ It runs in memory only. Nothing is installed, and a restart removes it.
 > **Beta, at your own risk.** Tested on **one** console (Super Slim, 4.93 CEX, PS3HEN
 > 3.6.0) with **one** controller. Save your game before loading it.
 
-> **Known problem: the current file hung the test console while loading** (once, cause not
-> known yet). Do not use it until this note is gone.
+> **Known problem: loading the plugin hung the test console once** (cause not known; the
+> same file loaded normally later). It is not released until this is understood.
 
 > **If webMAN stops answering or the console hangs, switch it off right away** (hold the
 > power button). webMAN can control the fan; if it hangs, the fan can stay at its last
@@ -22,8 +22,8 @@ It runs in memory only. Nothing is installed, and a restart removes it.
 | Buttons, sticks, triggers | works in the XMB, Sly 3, LittleBigPlanet and GTA V |
 | Xbox button | works as the PS button |
 | Share button | a second Select |
-| Unplugging and plugging in again | works |
-| Games that ignore virtual controllers (GTA V) | worked with the change below made from a PC; this version makes it itself, which is **not yet tested on a console** |
+| Games that ignore virtual controllers (GTA V) | work, if the controller is connected before the game starts |
+| Unplugging and plugging in again | works in the XMB. GTA V ignored the controller afterwards; this version should fix that but is **not yet tested on a console** |
 | Rumble | not yet |
 | Battery level | not yet |
 | Wireless | planned, see below |
@@ -57,10 +57,13 @@ View and Share = Select, Menu = Start, Xbox = PS.
 ## What it changes in memory
 
 The PS3 marks a virtual controller as type 5, and GTA V ignores such a controller.
-After each connection the plugin gives **its own** controller the vendor, product and
+Right after connecting the plugin gives **its own** controller the vendor, product and
 type of a DualShock 3: one 8-byte write to a kernel data object, nothing on disk
 (`src/padtype.c`). It first compares three pieces of kernel code; if they are not those
 of 4.93 CEX it writes nothing, and such games may then ignore the controller.
+
+After unplugging, the controller stays registered for 15 seconds with nothing pressed, so a
+game does not notice a short interruption. It is also not paused by it.
 
 ## Wireless
 
