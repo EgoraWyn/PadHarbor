@@ -23,7 +23,7 @@ It runs in memory only. Nothing is installed, and a restart removes it.
 | Xbox button | works as the PS button |
 | Share button | a second Select |
 | Games that ignore virtual controllers (GTA V) | work, if the controller is connected before the game starts |
-| Unplugging and plugging in again | works in the XMB. GTA V ignored the controller afterwards; this version should fix that but is **not yet tested on a console** |
+| Unplugging and plugging in again | works in the XMB. In GTA V it works if you are back within 15 seconds; after a longer break the game ignores the controller until it is restarted |
 | Rumble | not yet |
 | Battery level | not yet |
 | Wireless | planned, see below |
@@ -63,7 +63,9 @@ type of a DualShock 3: one 8-byte write to a kernel data object, nothing on disk
 of 4.93 CEX it writes nothing, and such games may then ignore the controller.
 
 After unplugging, the controller stays registered for 15 seconds with nothing pressed, so a
-game does not notice a short interruption. It is also not paused by it.
+game does not notice a short interruption. It is also not paused by it. A fix for longer
+breaks is in `src/kernel/xk.c`: written and tested on a PC, not yet run on a console, and
+not part of the plugin.
 
 ## Wireless
 

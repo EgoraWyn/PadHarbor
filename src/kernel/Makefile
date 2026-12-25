@@ -7,7 +7,7 @@ OBJDUMP := $(PREFIX)objdump
 CFLAGS := -O2 -fno-unroll-loops -fno-peel-loops -fno-tree-vectorize -fno-align-functions -fno-align-loops -fno-align-jumps -fno-align-labels -mcpu=cell -m64 -ffreestanding -fno-builtin -nostdlib -fno-jump-tables -fno-tree-loop-distribute-patterns \
           -fno-asynchronous-unwind-tables -fno-stack-protector -mtraceback=no -Wall -Wextra -Werror
 
-all: ds5k.bin ds5p.bin nex.bin check ds5k_hen.bin ds5k_auto.bin check-hen
+all: ds5k.bin ds5p.bin nex.bin check ds5k_hen.bin ds5k_auto.bin xk.bin check-hen
 
 ds5k.elf: start.S ds5k.c ds5k.h kcommon.h payload.ld
 	$(CC) $(CFLAGS) -T payload.ld -Wl,--no-dynamic-linker -o $@ start.S ds5k.c
@@ -30,6 +30,14 @@ ds5k_auto.bin: guard.elf ds5k_hen.bin
 	$(OBJCOPY) -O binary -j .text $< $@.code
 	python3 -c "g=open('$@.code','rb').read(); h=open('ds5k_hen.bin','rb').read(); assert len(g)<=0x1000 and len(h)==0x2000; open('$@','wb').write(g.ljust(0x1000,b'\0')+h); print('$@: guard code %#x' % len(g))"
 
+# for the Xbox plugin (xbox/), HEN 4.93 only
+xk.elf: xkstart.S xk.c xk.h ds5k.h kcommon.h payload.ld
+	$(CC) $(CFLAGS) -Os -DDS5K_HEN -T payload.ld -Wl,--no-dynamic-linker -o $@ xkstart.S xk.c
+
+xk.bin: xk.elf
+	$(OBJCOPY) -O binary -j .text $< $@.code
+	python3 -c "c=open('$@.code','rb').read(); assert len(c)<=0x800, len(c); open('$@','wb').write(c.ljust(0x1000,b'\0')); print('$@: code %#x' % len(c))"
+
 ds5p.elf: pstart.S ds5p.c ds5k.h kcommon.h payload.ld
 	$(CC) $(CFLAGS) -T payload.ld -Wl,--no-dynamic-linker -o $@ pstart.S ds5p.c
 
@@ -50,11 +58,11 @@ ds5p.bin: ds5p.elf mkpad.py ds5_bt_record.bin
 
 # Refuse a payload that touches its own TOC/.rodata/.data (r2 is the kernel TOC at runtime).
 check: ds5k.elf ds5p.elf nex.elf
-check-hen: ds5k_hen.elf guard.elf
+check-hen: ds5k_hen.elf guard.elf xk.elf
 check check-hen:
 	@for e in $^; do $(OBJDUMP) -h $$e | awk '$$2 ~ /^\.(rodata|toc|got|data|bss)$$/ && strtonum("0x"$$3) > 0 {print "non-empty section " $$2; bad=1} END {exit bad}' || exit 1; \
 	  ! $(OBJDUMP) -d $$e | grep -E '\(r2\)' | grep -v '80 02 00 00' || { echo "$$e uses r2 (TOC)"; exit 1; }; done
 	@echo "payload check OK"
 
 clean:
-	rm -f nex.elf nex.bin ds5k.elf ds5k.bin ds5k.bin.code ds5k_hen.elf ds5k_hen.bin ds5k_hen.bin.code guard.elf ds5k_auto.bin ds5k_auto.bin.code ds5p.elf ds5p.bin ds5p.bin.code
+	rm -f xk.elf xk.bin xk.bin.code nex.elf nex.bin ds5k.elf ds5k.bin ds5k.bin.code ds5k_hen.elf ds5k_hen.bin ds5k_hen.bin.code guard.elf ds5k_auto.bin ds5k_auto.bin.code ds5p.elf ds5p.bin ds5p.bin.code
