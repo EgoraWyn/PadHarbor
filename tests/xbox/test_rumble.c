@@ -1,6 +1,8 @@
 /* A game's rumble values on their way to the controller, with a made-up kernel part. */
 #include "gippad.h"
 #include <ppu-lv2.h>
+#include <sys/file.h>
+#include <string.h>
 static u64 entry, magic, motor, base = 0x8000000000605800ULL; static int peeks, oob, n, bad, sent, busy, S, W;
 u64 k_peek(u64 a){peeks++;if(a==0x8000000000366658ULL)return entry;if(a==base+0x30)return magic;if(a==base+0x40)return motor;oob++;return ~0ULL;}
 void k_poke(u64 a,u64 v){(void)a;(void)v;oob++;} s32 k_call(int k,u64 a,u64 b,u64 c,u64 d){(void)k;(void)a;(void)b;(void)c;(void)d;oob++;return 0;}
@@ -9,7 +11,12 @@ s32 gip_rumble(u8 s,u8 w){if(busy)return -1;sent++;S=s;W=w;return 0;}
 #define C(x) do{n++;if(!(x)){bad++;printf("FAIL %d %s\n",__LINE__,#x);}}while(0)
 static void run(int ms){for(;ms>0;ms-=4)rumble_poll(4);}
 static void mot(int s,int l){motor=(u64)s<<56|(u64)l<<48;}
+static const char *file; static int opened;
+s32 sysLv2FsOpen(const char*p,s32 fl,s32*fd,u32 m,const void*a,u64 n){(void)fl;(void)m;(void)a;(void)n;opened++;if(strcmp(p,"/dev_hdd0/tmp/xboxpad.txt"))oob++;*fd=3;return file?0:-1;}
+s32 sysLv2FsRead(s32 fd,void*b,u64 n,u64*d){(void)fd;*d=strlen(file);if(*d>n)*d=n;memcpy(b,file,*d);return 0;} s32 sysLv2FsClose(s32 fd){(void)fd;return 0;}
+static void use(const char*f){file=f;rumble_reset();rumble_settings();}
 int main(void){
+ use("100 60 0\n"); C(opened==1); rumble_settings(); C(opened==1);   /* once per controller */
  const u64 M=0x58424F584B303031ULL;
  /* no kernel part: the original entry, then rubbish; one look a second */
  entry=0x8000000000342100ULL; mot(1,255); rumble_reset(); run(5000); C(sent==0&&oob==0&&peeks<=6);
@@ -25,4 +32,14 @@ int main(void){
  busy=1; mot(0,0); run(500); C(S==13); busy=0; run(8); C(S==0&&W==0);
  /* another controller: motors off, and a running rumble is sent again */
  mot(0,90); run(16); sent=0; rumble_reset(); run(16); C(sent==1&&S==36); C(oob==0);
+ /* settings: defaults, limits, rubbish */
+ const struct{const char*f;int l,s;}t[]={{0,55,35},{"",55,35},{"20",20,35},{"20,10",20,10},{"  0 0 0",0,0},{"999 4294967299 7",100,100},{"large=30 small=40",30,40},{"abc -",55,35}};
+ for(unsigned i=0;i<sizeof t/sizeof*t;i++){mot(0,0);use(t[i].f);run(200);S=W=0;mot(1,255);run(400);C(S==t[i].l&&W==t[i].s);}
+ char big[200];memset(big,'7',199);big[199]=0;use(big);mot(0,0);run(200);mot(1,255);run(300);C(S==100&&W==35);
+ /* push: full power from rest for 40 ms, then the level; not again while turning */
+ use(0); mot(0,0); run(300); mot(0,94); rumble_poll(4); C(S==100); run(32); C(S==100); run(16); C(S==21);
+ mot(0,120); run(16); C(S==26); mot(0,0); run(16); C(S==0); mot(0,94); run(16); C(S==21);
+ /* a stop during the push counts at once; after a rest there is a new push */
+ mot(0,0); run(200); mot(0,94); rumble_poll(4); C(S==100); mot(0,0); run(16); C(S==0); run(200); mot(0,94); rumble_poll(4); C(S==100); run(60); C(S==21);
+ mot(1,0); run(200); C(S==0&&W==35); C(oob==0);
  printf("%d checks, %d failed\n",n,bad); return bad!=0;}

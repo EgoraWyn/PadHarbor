@@ -39,6 +39,7 @@
 #define GIPPAD_PACKET_MAX      64
 
 #define GIPPAD_LOG_PATH "/dev_hdd0/tmp/xboxpad.log"
+#define GIPPAD_SETTINGS_PATH "/dev_hdd0/tmp/xboxpad.txt"
 
 /* ---- decoded controller state ------------------------------------------- */
 
@@ -149,6 +150,7 @@ s32 gip_tick(void);     /* once a second, see gip.c */
 s32 gip_rumble(u8 strong, u8 weak);          /* 0..100; 0 = sent */
 void rumble_reset(void);                     /* see rumble.c */
 void rumble_poll(u32 ms);
+void rumble_settings(void);
 void usb_repeat(u32 ms);
 void vpad_repeat(u32 ms);
 s32 padtype_apply(s32 handle);   /* see padtype.c */

@@ -24,7 +24,7 @@ It runs in memory only. Nothing is installed, and a restart removes it.
 | Share button | a second Select |
 | Games that ignore virtual controllers (GTA V) | work, if the controller is connected before the game starts |
 | Unplugging and plugging in again | works in the XMB. In GTA V it works if you are back within 15 seconds; after a longer break the game ignores the controller until it is restarted |
-| Rumble | written, needs the kernel part; not yet tested on a console and not in `xboxpad.sprx` yet |
+| Rumble | works in GTA V with the kernel part; strength still being tuned, not in `xboxpad.sprx` yet |
 | Battery level | not yet |
 | Wireless | planned, see below |
 | Motion | the controller has no motion sensor |
