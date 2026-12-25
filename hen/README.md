@@ -16,10 +16,12 @@ It lives in memory only. Nothing is installed, and a restart removes it.
 | DualSense over Bluetooth | State |
 |---|---|
 | Buttons, sticks, L2/R2 pressure | works |
-| Rumble | works, tested in The Last of Us |
+| Rumble | works, tested in The Last of Us and GTA V; the DualShock 3 motor feel (below) in GTA V |
 | Motion | works, but felt late in GTA V; can be tuned (below) |
-| Battery level, player LEDs | implemented, display not confirmed yet |
-| PS button | implemented, not confirmed inside games yet |
+| Player number | works: lightbar colour per player |
+| Battery | works: low battery and charging are shown |
+| Disconnecting and reconnecting during a game | works, tested in GTA V |
+| PS button | works: opens the menu in a game and returns to it |
 | Several DualSense at once (up to 4) | only tested in emulation |
 
 Also there but untested on a console: DualSense Edge, and the DualSense by cable.
@@ -50,23 +52,49 @@ gone after that.
 
 webMAN's Unload button does not switch it off; a restart does.
 
-## Start it together with HEN (optional, not tested yet)
+## Start it together with HEN (optional, new)
+
+The safety switch was tested on a console (good start, cut-short start, reset). Being
+started by HEN itself from the list below has not been tried on a console yet.
 
 PS3HEN loads the kernel plugins listed in `boot_plugins_kernel.txt` each time HEN
-starts, and looks on a USB stick first. Do this only after a few days without
-problems:
+starts. `ds5k_auto.bin` is made for that: the same payload with a safety switch.
 
-1. Copy `ds5k_hen.bin` and `autostart/boot_plugins_kernel.txt` to the top folder
-   of a FAT32 USB stick.
-2. Leave the stick plugged in and enable HEN as usual.
+It writes "1" to `/dev_hdd0/tmp/ds5k_guard.txt`, loads the payload, and writes "0"
+after three minutes. **If the console freezes in between, the "1" stays, and from then
+on it loads nothing** until you delete that file, with a file manager or by opening
+`http://localhost/delete.ps3/dev_hdd0/tmp/ds5k_guard.txt` in the PS3 browser. HEN
+itself starts as usual.
 
-To undo it, pull the stick out. HEN's source also skips all boot plugins while R2
-is held as HEN starts. Prefer the stick to `/dev_hdd0`: if the payload ever froze
-the console at that point, a file on the hard disk would be harder to get rid of.
+Use the manual steps above for a few days first. Then:
+
+- **USB stick:** copy `ds5k_auto.bin` and `autostart/usb/boot_plugins_kernel.txt` to the
+  top folder of a FAT32 stick, leave it plugged in and enable HEN.
+- **Hard disk, once the stick works:** copy `ds5k_auto.bin` and
+  `autostart/hdd/boot_plugins_kernel.txt` to `/dev_hdd0/`. If you already have a
+  `boot_plugins_kernel.txt` there, add the line to it instead of replacing it.
+
+Good to know:
+
+- Switching off or restarting within the three minutes looks like a freeze: delete the
+  file to switch it on again. A freeze later than that is not noticed.
+- Nothing runs before you enable HEN, so it cannot stop the console from starting.
+- HEN reads the list on a stick before the one on the hard disk. A stick with an empty
+  `boot_plugins_kernel.txt` therefore skips the hard disk's list. HEN's source also
+  skips all boot plugins while R2 is held as HEN starts.
+- To remove it, delete the two files.
 
 This is not `boot_plugins.txt`, which lists webMAN and others. Leave that one alone.
 
-## Tuning motion (optional, needs a PC)
+## Rumble like a DualShock 3
+
+A DualShock 3 has two spinning weights. The heavy one needs time to speed up and does
+not turn at all for weak requests, while a DualSense jumps to almost half strength at
+the weakest one. Both were measured (one controller each), and the payload now follows
+the DualShock 3: rumble builds up, and requests below 64 of 255 stay silent. How long the
+DualSense takes to stop is up to its own firmware. The light motor is unchanged.
+
+## Tuning rumble and motion (optional, needs a PC)
 
 `ds5k_tool.py` talks to webMAN over the network and changes settings while you play:
 
@@ -75,10 +103,30 @@ python3 hen/ds5k_tool.py <PS3 IP> tune neutral=now    # current position = centr
 python3 hen/ds5k_tool.py <PS3 IP> tune lead=80        # against games that smooth motion
 python3 hen/ds5k_tool.py <PS3 IP> tune gain=1.5       # stronger
 python3 hen/ds5k_tool.py <PS3 IP> tune neutral=flat lead=0 gain=1    # defaults
+python3 hen/ds5k_tool.py <PS3 IP> tune spin=30        # rumble builds up faster (default 60 ms)
+python3 hen/ds5k_tool.py <PS3 IP> tune weak=80        # silence more weak rumble (default 64)
+python3 hen/ds5k_tool.py <PS3 IP> tune spin=0 weak=0  # rumble without the DualShock 3 feel
 python3 hen/ds5k_tool.py <PS3 IP> status
 ```
 
 If `lead` makes things worse, try a negative value and please report it.
+
+## Planned
+
+Ideas, not promises, and none of it is in this release:
+
+- One tool for all of it: today the DualSense payload and the
+  [Xbox plugin](../xbox/README.md) are two files, and using both together is untested.
+- Xbox controllers: by cable they already work in beta. Rumble comes next, then wireless
+  with a USB Bluetooth dongle.
+- Other brands, depending on what each one sends and on contributions.
+- More testing: several controllers at once, DualSense Edge, other consoles.
+
+## Known problem
+
+The test console froze twice in one evening: while Sly Cooper: Thieves in Time was
+loading with this payload active, and later while HEN was being enabled, before anything of
+ours was loaded. The cause is not known.
 
 ## Reporting a problem
 

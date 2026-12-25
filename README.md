@@ -6,6 +6,24 @@
 [![Status](https://img.shields.io/badge/Status-Working_on_hardware-brightgreen.svg)]()
 [![Release](https://img.shields.io/github/v/release/MrPrinceYL/PS3-Dualsense)](https://github.com/MrPrinceYL/PS3-Dualsense/releases/latest)
 
+## On PS3HEN 4.93 (this fork, beta)
+
+The goal is one tool for modern controllers on a PS3 with HEN:
+
+| Controller | How | State |
+|---|---|---|
+| DualSense (PS5) | Bluetooth | beta: buttons, rumble, motion, battery, player colour. [Instructions](hen/README.md) |
+| Xbox Series X\|S, model 1914 | USB cable | beta: buttons, sticks, triggers; no rumble yet. [Instructions](xbox/README.md) |
+| Xbox Series X\|S, model 1914 | USB Bluetooth dongle | planned |
+| Other brands | | contributions welcome |
+
+Both run in memory only and are gone after a restart. Tested on one Super Slim.
+
+**Everything below this line is the original project for CFW consoles.** Do not use its
+files on HEN.
+
+---
+
 A PS3 plugin that makes the **PlayStation 5 DualSense** behave like a
 **DualShock 3**: one controller, port 1, PS button, motion, rumble, battery
 level, pairing and charging over the USB cable, in the XMB, in PS3 games and
