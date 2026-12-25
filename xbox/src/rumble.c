@@ -140,7 +140,7 @@ void rumble_poll(u32 ms)
 		strong = 100;
 	if (strong == sent_strong && weak == sent_weak && (!(strong | weak) || since < REFRESH_MS))
 		return;
-	if (gip_rumble(strong, weak) != 0)
+	if (pad_rumble(strong, weak) != 0)
 		return;                       /* busy: the newest value next time */
 	sent_strong = strong;
 	sent_weak = weak;

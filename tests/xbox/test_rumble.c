@@ -7,7 +7,7 @@ static u64 entry, magic, motor, base = 0x8000000000605800ULL; static int peeks, 
 u64 k_peek(u64 a){peeks++;if(a==0x8000000000366658ULL)return entry;if(a==base+0x30)return magic;if(a==base+0x40)return motor;oob++;return ~0ULL;}
 void k_poke(u64 a,u64 v){(void)a;(void)v;oob++;} s32 k_call(int k,u64 a,u64 b,u64 c,u64 d){(void)k;(void)a;(void)b;(void)c;(void)d;oob++;return 0;}
 void log_printf(const char*f,...){(void)f;}
-s32 gip_rumble(u8 s,u8 w){if(busy)return -1;sent++;S=s;W=w;return 0;}
+s32 pad_rumble(u8 s,u8 w){if(busy)return -1;sent++;S=s;W=w;return 0;}
 #define C(x) do{n++;if(!(x)){bad++;printf("FAIL %d %s\n",__LINE__,#x);}}while(0)
 static void run(int ms){for(;ms>0;ms-=4)rumble_poll(4);}
 static void mot(int s,int l){motor=(u64)s<<56|(u64)l<<48;}

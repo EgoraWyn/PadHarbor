@@ -16,6 +16,10 @@ static int slow;                         /* one packet per step */
 
 /* what the driver sends, handled later as real hardware would */
 static struct { int acl; u32 len; B d[300]; } q[256]; static unsigned qh, qt;
+#ifdef BT_TEST
+static void usb_in(int acl, const B *d, u32 l); static void bt_step(void);
+#define ble_tick(ms) bt_step()
+#endif
 static int states[16], nrep, nbat, bonds, chunk; static B lastrep[64]; static ble_bond saved;
 /* dongle */
 static int patched, no_reply, silent_pad, fail_dl, dl, scanning, connecting, link_up, enc, bufs = 3, inflight, maxfl, refuse_enc, cancel;
@@ -24,6 +28,7 @@ static B fw[2000], cfg[6] = { 1, 2, 3, 4, 5, 6 }, got[3000]; static u32 fwlen, g
 static int pairmode = 1, pad_bond, wrong_conf, refuse_pair, out_strong = -1, out_weak, cccd_on, wrote_other, foreign;
 static B paddr[6] = { 1, 2, 3, 4, 5, 6 }, me[6] = { 9, 8, 7, 6, 5, 4 }, preq[7], pres[7] = { 2, 3, 0, 1, 16, 0, 3 }, mconf[16], srand_[16], stk[16], ltk[16];
 
+#ifndef BT_TEST
 s32 ble_out_command(const u8 *d, u32 l) { q[qt % 256].acl = 0; q[qt % 256].len = l; memcpy(q[qt++ % 256].d, d, l); return 0; }
 s32 ble_out_acl(const u8 *d, u32 l) { q[qt % 256].acl = 1; q[qt % 256].len = l; memcpy(q[qt++ % 256].d, d, l); if (++inflight > maxfl) maxfl = inflight; return 0; }
 u32 ble_firmware(u32 c, u32 o, u8 *b, u32 l) { u32 t = c ? 6 : fwlen; const B *s = c ? cfg : fw; if (o >= t) return 0; if (l > t - o) l = t - o; memcpy(b, s + o, l); return l; }
@@ -33,7 +38,12 @@ void ble_on_report(const u8 *d, u32 l) { nrep++; memcpy(lastrep, d, l < 64 ? l :
 void ble_on_battery(u8 p) { nbat = p; }
 void ble_log(const char *f, ...) { va_list a; if (!verbose) return; va_start(a, f); vprintf(f, a); va_end(a); puts(""); }
 
-static void feed(void (*f)(const u8 *, u32), const B *d, u32 l) { u32 k; for (; l; d += k, l -= k) { k = l < (u32)chunk ? l : (u32)chunk; B *c = malloc(k); memcpy(c, d, k); f(c, k); free(c); } }
+#endif
+static void feed(void (*f)(const u8 *, u32), const B *d, u32 l) { u32 k; 
+#ifdef BT_TEST
+	usb_in(f == ble_rx_acl, d, l); return;
+#endif
+	for (; l; d += k, l -= k) { k = l < (u32)chunk ? l : (u32)chunk; B *c = malloc(k); memcpy(c, d, k); f(c, k); free(c); } }
 static void ev(int code, const B *d, int l) { B e[260]; e[0] = code; e[1] = l; memcpy(e + 2, d, l); feed(ble_rx_event, e, l + 2); }
 static void cc(int op, int st, const B *d, int l) { B e[80] = { 1, op, op >> 8, st }; memcpy(e + 4, d, l); ev(0x0e, e, 4 + l); }
 static void cs(int op, int st) { B e[4] = { st, 1, op, op >> 8 }; ev(0x0f, e, 4); }
@@ -126,6 +136,7 @@ static void run(int ms)
 }
 static void fresh(void) { qh = qt = 0; patched = no_reply = silent_pad = fail_dl = dl = scanning = connecting = link_up = enc = inflight = maxfl = refuse_enc = cancel = 0; gotlen = 0; pairmode = 1; pad_bond = wrong_conf = refuse_pair = foreign = 0; bufs = 3; cccd_on = nrep = bonds = wrote_other = 0; out_strong = -1; memset(states, 0, sizeof states); memset(&saved, 0, sizeof saved); }
 static void hx(const char *s, B *o, int l) { for (int i = 0; i < l; i++) { unsigned v; sscanf(s + 2 * i, "%2x", &v); o[l - 1 - i] = v; } }
+#ifndef BT_TEST
 static B rep1[16] = { 0, 0x80, 1, 0x80, 2, 0x80, 3, 0x80, 0xff, 3, 0, 0, 0, 1, 0, 0 };
 static void input(int l) { B p[40] = { 0x1b, 14, 0 }; memcpy(p + 3, rep1, 16); tx(4, p, 3 + l); }
 
@@ -196,3 +207,4 @@ int main(int c, char **v)
 	if (verbose) for (int i = 0; i < 9; i++) printf("garbage in state %d: %d\n", i, hit[i]);
 	printf("%d checks, %d failed\n", n, bad); return bad != 0;
 }
+#endif

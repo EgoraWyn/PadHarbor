@@ -13,6 +13,7 @@
 #   cellUsbdClosePipe             0x9763e962  = usbClosePipe
 #   cellUsbdInterruptTransfer     0x0f411262  = usbInterruptTransferEx
 #   cellUsbdControlTransfer       0x97cf128e  = usbControlTransferEx
+#   cellUsbdBulkTransfer          0xac77eb78  = usbBulkTransferEx
 #
 # cellUsbdSetConfiguration is deliberately NOT here.  In Sony's cell/usbd.h it
 # is a macro that builds a SET_CONFIGURATION setup packet and calls
@@ -27,3 +28,4 @@ cellUsbdOpenPipe
 cellUsbdClosePipe
 cellUsbdInterruptTransfer
 cellUsbdControlTransfer
+cellUsbdBulkTransfer

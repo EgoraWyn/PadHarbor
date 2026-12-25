@@ -70,6 +70,7 @@ static void run(vsh_plugin_thread *t)
 	for (attempt = 0; !vshPluginShouldStop(t); attempt++) {
 		sysUsleep(4000);
 		usb_repeat(4);
+		bt_work(4);
 		rumble_settings();
 		if (attempt >= 250) {
 			attempt = 0;

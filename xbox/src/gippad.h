@@ -9,6 +9,7 @@
  * inside the XMB.  Design and the facts measured on the
  * console: the design document in the repository above.
  *
+ *   bt.c    the same controller over a Bluetooth LE dongle (ble.c, p256.c)
  *   usb.c   claims the device through cellUsbd, runs the read loop and out queue
  *   gip.c   speaks the Xbox One protocol: init packets, input, guide button
  *   vpad.c  registers a virtual PS3 pad and inserts data into it
@@ -40,6 +41,11 @@
 
 #define GIPPAD_LOG_PATH "/dev_hdd0/tmp/xboxpad.log"
 #define GIPPAD_SETTINGS_PATH "/dev_hdd0/tmp/xboxpad.txt"
+/* the dongle's firmware (linux-firmware, rtl_bt/) and the pairing: its key is
+   private to this console */
+#define BT_FIRMWARE_PATH "/dev_hdd0/tmp/rtl8761bu_fw.bin"
+#define BT_CONFIG_PATH   "/dev_hdd0/tmp/rtl8761bu_config.bin"
+#define BT_KEY_PATH      "/dev_hdd0/tmp/xboxpad_key.bin"
 
 /* ---- decoded controller state ------------------------------------------- */
 
@@ -113,6 +119,7 @@ void *cellUsbdScanStaticDescriptor(s32 dev_id, void *start, u8 type);
 s32   cellUsbdOpenPipe(s32 dev_id, usbEndpointDescriptor *ep);   /* NULL: the control pipe */
 s32   cellUsbdClosePipe(s32 pipe_id);
 s32   cellUsbdInterruptTransfer(s32 pipe_id, void *buf, s32 len, opd32 *cb, void *arg);
+s32   cellUsbdBulkTransfer(s32 pipe_id, void *buf, s32 len, opd32 *cb, void *arg);
 s32   cellUsbdControlTransfer(s32 pipe_id, usbDeviceRequest *req, void *buf, opd32 *cb, void *arg);
 
 /* ---- cellPad (export library "sys_io") ---------------------------------- */
@@ -141,6 +148,22 @@ s32  usb_register(void);                     /* claim VID/PID with cellUsbd */
 void usb_unregister(void);                   /* detach, close, unregister */
 s32  usb_send(const u8 *data, u32 len);      /* queue a packet on the OUT endpoint */
 s32  usb_out_idle(void);                     /* nothing queued or in flight */
+
+/* There is one virtual pad.  The cable has priority over Bluetooth; the lock is
+   the one for all device state and is recursive. */
+enum { PAD_NOBODY, PAD_CABLE, PAD_BLUETOOTH };
+void pad_lock(void);
+void pad_unlock(void);
+s32  pad_owner(void);
+void pad_take(s32 who);                      /* registers it if needed */
+void pad_give_up(s32 who);                   /* with the lock held */
+s32  pad_rumble(u8 strong, u8 weak);         /* 0..100; 0 = sent */
+
+/* ---- bt.c --------------------------------------------------------------- */
+
+void bt_register(void);
+void bt_unregister(void);
+void bt_work(u32 ms);
 
 /* ---- gip.c -------------------------------------------------------------- */
 

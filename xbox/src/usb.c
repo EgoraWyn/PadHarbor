@@ -22,6 +22,7 @@
 #include <sys/systime.h>
 #include <vsh/vsh.h>
 #include "gippad.h"
+#include "ble.h"
 
 #define OUTQ_DEPTH      8     /* init sequence is 3 packets; a guide ack may join them */
 #define OUT_MAX         32    /* longest packet gip.c sends is 13 bytes */
@@ -79,16 +80,49 @@ static u16 le16(const void *p)
 	return (u16)(b[0] | (b[1] << 8));
 }
 
-static void lock_(void)
+void pad_lock(void)
 {
 	if (lock_ok)
 		sysMutexLock(lock, 0);
 }
 
-static void unlock_(void)
+void pad_unlock(void)
 {
 	if (lock_ok)
 		sysMutexUnlock(lock);
+}
+
+/* ---- who feeds the virtual pad --------------------------------------------- */
+
+static s32 owner;
+
+s32 pad_owner(void) { return owner; }
+
+void pad_take(s32 who)
+{
+	pad_lock();
+	if (who == PAD_CABLE || owner != PAD_CABLE) {
+		s32 r = vpad_resume() ? 0 : vpad_connect();
+
+		if (r != 0)
+			log_printf("vpad: no virtual pad (0x%08x)", (u32)r);
+		owner = who;
+		rumble_reset();
+	}
+	pad_unlock();
+}
+
+void pad_give_up(s32 who)
+{
+	if (owner != who)
+		return;
+	owner = PAD_NOBODY;
+	vpad_release();
+}
+
+s32 pad_rumble(u8 strong, u8 weak)
+{
+	return owner == PAD_BLUETOOTH ? ble_rumble(strong, weak) : gip_rumble(strong, weak);
 }
 
 /* One in-flight async request more / less.  Returns 0 if the device is closing
@@ -97,20 +131,20 @@ static s32 pending_take(void)
 {
 	s32 ok = 0;
 
-	lock_();
+	pad_lock();
 	if (!dev.closing) {
 		dev.pending++;
 		ok = 1;
 	}
-	unlock_();
+	pad_unlock();
 	return ok;
 }
 
 static void pending_drop(void)
 {
-	lock_();
+	pad_lock();
 	dev.pending--;
-	unlock_();
+	pad_unlock();
 }
 
 /* ---- OUT queue ----------------------------------------------------------- */
@@ -150,7 +184,7 @@ static void on_write_done(s32 result, s32 count, void *arg)
 {
 	if (CB_STALE(arg))
 		return;
-	lock_();
+	pad_lock();
 	if (result != 0 && dev.write_err_logged < LOG_ERR_CAP) {
 		dev.write_err_logged++;
 		log_printf("usb: OUT transfer failed (0x%08x), packet type 0x%02x", (u32)result,
@@ -166,7 +200,7 @@ static void on_write_done(s32 result, s32 count, void *arg)
 	if (!dev.closing)
 		start_next_out();
 	dev.pending--;
-	unlock_();
+	pad_unlock();
 }
 
 s32 usb_send(const u8 *data, u32 len)
@@ -176,13 +210,13 @@ s32 usb_send(const u8 *data, u32 len)
 
 	if (len == 0 || len > OUT_MAX)
 		return -1;
-	lock_();
+	pad_lock();
 	if (dev.dev_id < 0 || dev.closing || dev.pipe_out < 0) {
-		unlock_();
+		pad_unlock();
 		return -1;
 	}
 	if (dev.out_count >= OUTQ_DEPTH) {
-		unlock_();
+		pad_unlock();
 		log_printf("usb: OUT queue full, packet type 0x%02x dropped", data[0]);
 		return -1;
 	}
@@ -192,7 +226,7 @@ s32 usb_send(const u8 *data, u32 len)
 	dev.out_count++;
 	if (!dev.out_busy)
 		r = start_next_out();
-	unlock_();
+	pad_unlock();
 	return r;
 }
 
@@ -200,9 +234,9 @@ s32 usb_out_idle(void)
 {
 	s32 r;
 
-	lock_();
+	pad_lock();
 	r = dev.dev_id >= 0 && !dev.closing && !dev.out_busy && dev.out_count == 0;
-	unlock_();
+	pad_unlock();
 	return r;
 }
 
@@ -246,10 +280,10 @@ static void on_read_done(s32 result, s32 count, void *arg)
 		if (count > 0)
 		{
 			/* the worker repeats the same state, see usb_repeat() */
-			lock_();
+			pad_lock();
 			if (!dev.closing)
 				gip_handle_packet(dev.in_buf, (u32)count);
-			unlock_();
+			pad_unlock();
 		}
 	} else {
 		dev.read_errors++;
@@ -347,13 +381,13 @@ static void teardown(s32 wait)
 {
 	s32 i;
 
-	lock_();
+	pad_lock();
 	if (dev.dev_id < 0) {
-		unlock_();
+		pad_unlock();
 		return;
 	}
 	dev.closing = 1;
-	unlock_();
+	pad_unlock();
 
 	/* Closing the pipes cancels the transfers in flight so their completion
 	   callbacks run (and see `closing') instead of touching a dead device
@@ -364,17 +398,14 @@ static void teardown(s32 wait)
 	if (wait && dev.pending > 0)
 		log_printf("usb: %d completion callback(s) still pending after %d ms", dev.pending, TEARDOWN_WAIT_MS);
 
-	if (wait)
-		vpad_disconnect();
 
-	lock_();
-	if (!wait)
-		vpad_release();
+	pad_lock();
+	pad_give_up(PAD_CABLE);
 	dev.dev_id = -1;
 	dev.pending = 0;
 	dev.out_head = dev.out_count = 0;
 	dev.out_busy = 0;
-	unlock_();
+	pad_unlock();
 	log_printf("usb: device released");
 }
 
@@ -408,9 +439,9 @@ static s32 attach_failed(const char *why)
 {
 	log_printf("usb: attach failed: %s", why);
 	close_pipes();
-	lock_();
+	pad_lock();
 	dev.dev_id = -1;
-	unlock_();
+	pad_unlock();
 	return CELL_USBD_ATTACH_FAILED;
 }
 
@@ -423,9 +454,9 @@ static s32 on_attach(s32 dev_id)
 	s32 r;
 
 	log_printf("usb: attach dev %d", dev_id);
-	lock_();
+	pad_lock();
 	if (dev.dev_id >= 0) {
-		unlock_();
+		pad_unlock();
 		log_printf("usb: attach refused: dev %d already attached", dev.dev_id);
 		return CELL_USBD_ATTACH_FAILED;
 	}
@@ -433,7 +464,7 @@ static s32 on_attach(s32 dev_id)
 	generation++;
 	dev.dev_id = dev_id;
 	dev.pipe_ctrl = dev.pipe_in = dev.pipe_out = -1;
-	unlock_();
+	pad_unlock();
 
 	cd = (usbConfigDescriptor *)cellUsbdScanStaticDescriptor(dev_id, NULL, USB_DESCRIPTOR_TYPE_CONFIG);
 	if (cd == NULL)
@@ -496,17 +527,11 @@ static s32 on_attach(s32 dev_id)
 		return attach_failed("OUT pipe");
 
 	gip_reset();
-	rumble_reset();
 
 	/* The virtual pad is registered now, as ps3xpad does, so the port is
 	   known before the first report.  If it fails the USB side still runs
 	   and the log shows the packets: that is step 2 of the plan on its own. */
-	lock_();
-	r = vpad_resume();
-	unlock_();
-	r = r ? 0 : vpad_connect();
-	if (r != 0)
-		log_printf("usb: no virtual pad (0x%08x); input will only be logged", (u32)r);
+	pad_take(PAD_CABLE);
 
 	/* SET_CONFIGURATION.  cellUsbdSetConfiguration is a header macro over
 	   cellUsbdControlTransfer in Sony's SDK, not an export (see
@@ -524,7 +549,9 @@ static s32 on_attach(s32 dev_id)
 	log_printf("usb: set_configuration %u submitted -> 0x%08x", cd->bConfigurationValue, (u32)r);
 	if (r != 0) {
 		pending_drop();
-		vpad_disconnect();
+		pad_lock();
+		pad_give_up(PAD_CABLE);
+		pad_unlock();
 		return attach_failed("set_configuration submit");
 	}
 
@@ -547,14 +574,13 @@ static s32 on_detach(s32 dev_id)
 /* Called by the worker every few milliseconds. */
 void usb_repeat(u32 ms)
 {
-	lock_();
-	if (dev.dev_id >= 0 && !dev.closing) {
+	pad_lock();
+	if (owner != PAD_NOBODY) {
 		vpad_repeat(ms);
 		rumble_poll(ms);
-	} else if (dev.dev_id < 0) {
+	} else
 		vpad_hold(ms);
-	}
-	unlock_();
+	pad_unlock();
 }
 
 /* Called once a second by the worker. */
@@ -562,9 +588,9 @@ void usb_tick(void)
 {
 	s32 alive;
 
-	lock_();
+	pad_lock();
 	alive = dev.dev_id >= 0 && !dev.closing && dev.pipe_out >= 0;
-	unlock_();
+	pad_unlock();
 	if (alive && gip_tick()) {
 		log_printf("usb: the pad is silent (writes %u, pending %d)", dev.writes_ok, dev.pending);
 		vshNotify("Xbox controller is not responding: press the Xbox button, or try fresh batteries");
@@ -605,6 +631,7 @@ s32 usb_register(void)
 	if (r == CELL_USBD_ERROR_LDD_ALREADY_REGISTERED)
 		log_printf("usb: another driver already claims this VID/PID (is xpad.sprx loaded?)");
 	registered = (r == 0);
+	bt_register();
 	return r;
 }
 
@@ -612,6 +639,7 @@ void usb_unregister(void)
 {
 	s32 r;
 
+	bt_unregister();
 	teardown(1);
 	if (registered) {
 		r = cellUsbdUnregisterExtraLdd(&ops);

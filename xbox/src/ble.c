@@ -281,7 +281,7 @@ static struct {
 	u8 preq[7], pres[7], mrand[16], srand[16], sconf[16], have_rand, have_pres, have_conf, pairing, encrypted;
 	u8 want_keys, got_keys, wait_features;
 	/* Secure Connections */
-	u8 sc, have_peer_pk, sent_pk, check_ok, sent_check;
+	u8 sc, have_peer_pk, have_dh, sent_pk, check_ok, sent_check;
 	u8 key[32], pk[64], peer_pk[64], dh[32], mackey[16];
 
 	/* ATT */
@@ -369,7 +369,7 @@ static void link_clear(void)
 	b.pairing = b.encrypted = 0;
 	b.have_rand = b.have_pres = b.have_conf = 0;
 	b.want_keys = b.got_keys = b.wait_features = 0;
-	b.sc = b.have_peer_pk = b.sent_pk = b.check_ok = b.sent_check = 0;
+	b.sc = b.have_peer_pk = b.have_dh = b.sent_pk = b.check_ok = b.sent_check = 0;
 	b.input = b.output = 0;
 	b.nrep = 0;
 	b.battery = b.battery_cccd = 0;
@@ -568,13 +568,14 @@ static void addresses(u8 a[7], u8 z[7])
 	z[6] = b.peer_type;
 }
 
-/* 2.3.5.6: sends whatever can be sent by now */
+/* 2.3.5.6: does whatever can be done by now.  Only from ble_tick(): the curve
+   takes some milliseconds and stack, too much for the owner's data callbacks. */
 static void sc_step(void)
 {
 	static const u8 none[16];
 	u8 p[65], a[7], z[7];
 
-	if (b.have_rand != RANDOMS || !b.have_pres)
+	if (!b.sc || b.have_rand != RANDOMS || !b.have_pres || b.state != BLE_SECURE)
 		return;
 	if (!b.sent_pk) {
 		b.sent_pk = 1;
@@ -587,7 +588,14 @@ static void sc_step(void)
 		memcpy(p + 1, b.pk, 64);
 		l2cap(CID_SMP, p, 65);
 	}
-	if (b.check_ok && !b.sent_check) {
+	if (b.have_peer_pk && !b.have_dh) {
+		b.have_dh = 1;
+		if (p256_shared(b.key, b.peer_pk, b.dh) != 0) {
+			drop("bad key from the controller");
+			return;
+		}
+	}
+	if (b.have_dh && b.check_ok && !b.sent_check) {
 		b.sent_check = 1;
 		addresses(a, z);
 		ble_f5(b.dh, b.mrand, b.srand, a, z, b.mackey, b.fresh.ltk);
@@ -603,10 +611,8 @@ static void send_confirm(void)
 
 	if (b.have_rand != RANDOMS || !b.have_pres)
 		return;
-	if (b.sc) {
-		sc_step();
+	if (b.sc)
 		return;
-	}
 	p[0] = 3;
 	ble_c1(b.mrand, b.preq, b.pres, 0, b.me, b.peer_type, b.peer, p + 1);
 	l2cap(CID_SMP, p, 17);
@@ -689,7 +695,6 @@ static void smp(const u8 *d, u32 len)
 				break;
 			}
 			b.check_ok = 1;
-			sc_step();
 			break;
 		}
 		ble_c1(b.srand, b.preq, b.pres, 0, b.me, b.peer_type, b.peer, p);
@@ -711,10 +716,6 @@ static void smp(const u8 *d, u32 len)
 			break;
 		}
 		memcpy(b.peer_pk, d + 1, 64);
-		if (p256_shared(b.key, b.peer_pk, b.dh) != 0) {
-			drop("bad key from the controller");
-			break;
-		}
 		b.have_peer_pk = 1;
 		break;
 	case 0x0d:
@@ -1449,6 +1450,7 @@ void ble_tick(u32 ms)
 	}
 	pump_commands();
 	pump_acl();
+	sc_step();
 	if (b.state == BLE_SECURE && b.wait_features && b.state_ms > FEATURE_WAIT)
 		secure();
 	if (b.state_ms <= STEP_TIMEOUT)
