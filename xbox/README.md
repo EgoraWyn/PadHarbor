@@ -79,7 +79,7 @@ xbox/dev/build.sh [outdir]
 tests/xbox/run.sh
 ```
 
-Signing adds random data, so two builds differ in the `.sprx`; compare the `.prx`.
+The signed `.sprx` differs with the time of signing; to compare two builds use the `.prx`.
 
 Keep the PSL1GHT version in the Dockerfile: our plugin built with a newer one froze the
 console on load.
