@@ -1,5 +1,8 @@
 # DualSense on PS3HEN 4.93 (beta)
 
+> **Most people want [PadHarbor as one plugin](../INSTALL.md)**, which contains this. This page
+> has the details, and the DualSense part on its own.
+
 `ds5k_hen.bin` is an 8 KB kernel payload for consoles that run HEN instead of
 CFW (Super Slim, late Slims). With it the PS3's own controller driver handles a
 DualSense over Bluetooth much like a DualShock 3, rumble and motion included.

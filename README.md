@@ -8,17 +8,19 @@ For firmware 4.93, by Bluetooth, USB cable or USB dongle, with room for more con
 
 | Controller | How | State |
 |---|---|---|
-| DualSense (PS5) | Bluetooth | beta: buttons, rumble, motion, battery, player colour. [Instructions](hen/README.md) |
-| Xbox Series X\|S, model 1914 | USB cable | experimental: buttons, sticks, triggers; rumble in the source only. **Known hang**, read the [instructions](xbox/README.md) first |
-| Xbox Series X\|S, model 1914 | USB Bluetooth dongle (Mercusys MA530) | works on the test console, source only so far. [Details](xbox/README.md#wireless) |
+| DualSense (PS5) | Bluetooth | buttons, rumble, motion, battery, player colour. [Details](hen/README.md) |
+| Xbox Series X\|S, model 1914 | USB Bluetooth dongle (Mercusys MA530) | buttons, rumble, battery, reconnects by itself. [Details](xbox/README.md) |
+| Xbox Series X\|S, model 1914 | USB cable | buttons, rumble. [Details](xbox/README.md) |
 | Other brands | | contributions welcome |
 
-All of it runs in memory only and is gone after a restart. Tested on one Super Slim.
-This is work in progress: there is no release yet, the files are in this repository.
+One plugin for all of them, also at the same time. It starts together with HEN from a USB
+stick or the hard disk and has a safety switch. **[How to install it](INSTALL.md)**
 
-**Next:** better rumble on the Xbox controller, the cause of the two hangs, DualSense and
-Xbox together, one download for everything, and the original project's newer work
-(DualShock 4, DualSense Edge). Test reports and other controllers are welcome under Issues.
+**Beta, tested on one Super Slim.** The console hung twice during development; the cause is
+not proven, so read the warning in the instructions.
+
+**Next:** a long test without a hang, the original project's newer work (DualShock 4,
+DualSense Edge), other dongles. Test reports are welcome under Issues.
 
 Built on [PS3-Dualsense](https://github.com/MrPrinceYL/PS3-Dualsense) by MrPrinceYL, a fork of
 [DualSense-PS3](https://github.com/domyno6773/DualSense-PS3) by domyno6773, and on

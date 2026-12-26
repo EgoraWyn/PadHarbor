@@ -1,0 +1,3 @@
+/dev_hdd0/plugins/webftp_server.sprx
+/dev_usb000/padharbor/padharbor.sprx
+/dev_usb001/padharbor/padharbor.sprx
