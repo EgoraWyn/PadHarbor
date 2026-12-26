@@ -6,7 +6,8 @@
  *   +0x38 info  : body of the "new pad" event. It says type 5 (virtual), and a
  *                 running game then ignores the pad. Ours says DualShock 3.
  *   +0x68 ioctl : refuses 0xB, a game's rumble request. Ours keeps the values
- *                 where the plugin can read them.
+ *                 where the plugin can read them.  It also refuses 4, the battery;
+ *                 ours answers with what the plugin has left here.
  *
  * The first change applies to every virtual pad with the plain type 5 identity, not
  * only to the plugin's: the kernel does not say who registered one.
@@ -43,6 +44,9 @@ struct xk_ctx {
 	volatile u8 motor[8];            /* +0x40 small (0/1), large (0..255) */
 	volatile u32 n_info, n_changed;  /* +0x48 events, of these changed */
 	volatile u32 n_ioctl, last_cmd;  /* +0x50 other requests */
+	/* +0x58, written by the plugin: 1 = known, then the level as a DualShock 3
+	   gives it, 0..5 */
+	volatile u8 battery[8];
 };
 #endif
 #endif

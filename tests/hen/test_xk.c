@@ -200,6 +200,20 @@ int main(int argc, char **argv)
 		CHECK(call_ioctl(pad, 0xB, 0, 8, 0) == (s32)0x80010037 && c->rumble_seq == 2, "no buffer");
 		CHECK(call_ioctl(pad, 0xB, r, 1, 0) == (s32)0x80010037 && c->rumble_seq == 2, "too short");
 	}
+	/* battery: the original refuses until the plugin has given a level */
+	{
+		u8 r[2] = { 0xEE, 0xEE };
+		CHECK(ADDR(c->battery) - ADDR(c) == 0x58, "layout");
+		CHECK(call_ioctl(pad, 4, r, 1, 0) == (s32)0x80010037 && r[0] == 0xEE, "unknown level");
+		W64(ADDR(c->battery)) = 0x0103000000000000ULL;       /* as the plugin pokes it */
+		CHECK(call_ioctl(pad, 4, r, 1, 0) == 0 && r[0] == 3 && r[1] == 0xEE, "level");
+		CHECK(call_ioctl(pad, 4, 0, 1, 0) == (s32)0x80010037, "battery, no buffer");
+		r[0] = 0xEE;
+		call_ioctl(pad, 4, r, 2, 0);
+		CHECK(r[1] == 0xEE, "battery, other length");
+		W64(ADDR(c->battery)) = 0;
+		CHECK(call_ioctl(pad, 4, r, 1, 0) == (s32)0x80010037, "gone again");
+	}
 	/* everything else goes to the original with all arguments */
 	n = (int)c->n_ioctl;
 	memset(b, 0xEE, sizeof b);

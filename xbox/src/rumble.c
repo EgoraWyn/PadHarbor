@@ -4,7 +4,8 @@
  *
  * The kernel refuses rumble for a virtual pad.  The optional kernel part
  * (src/kernel/xk.c in this repository) keeps the request instead; this reads it
- * from there.  Without it nothing happens.  Only reads kernel memory.
+ * from there.  Without it nothing happens.  The battery level goes the other way:
+ * 8 bytes in the kernel part's own data are the only thing written.
  *
  * Optional settings, read whenever a controller is plugged in: a text file with
  * up to four numbers, "large small push mix": strength of the two motors in
@@ -21,6 +22,7 @@
 #define XK_HEAP_END   0x8000000010000000ULL
 #define XK_MAGIC_OFF  0x30
 #define XK_MOTOR_OFF  0x40            /* u8 small (0 or not), u8 large (0..255) */
+#define XK_BATTERY_OFF 0x58           /* u8 known, u8 level 0..5 */
 #define XK_MAGIC      0x58424F584B303031ULL
 
 #define LOOK_MS       1000            /* kernel part not there: look again */
@@ -56,6 +58,21 @@ static inline u64 lv2_peek(u64 a)
 {
 	lv2syscall1(6, a);
 	return_to_user_prog(u64);
+}
+
+static inline void lv2_poke(u64 a, u64 v)
+{
+	lv2syscall2(7, a, v);
+}
+
+static u64 battery, battery_told;
+
+/* Percent, or more than 100 for "not known". */
+void rumble_battery(u32 percent)
+{
+	u32 level = percent < 10 ? 1 : percent < 30 ? 2 : percent < 50 ? 3 : percent < 80 ? 4 : 5;
+
+	battery = percent > 100 ? 0 : (1ULL << 56) | ((u64)level << 48);
 }
 
 static void look(void)
@@ -124,6 +141,8 @@ void rumble_reset(void)
 	push_ms = 0;
 	rest_ms = REST_MS;
 	want_settings = 1;
+	battery = 0;
+	battery_told = ~0ULL;
 }
 
 /* Called about every `ms' milliseconds while a controller is attached. */
@@ -149,6 +168,10 @@ void rumble_poll(u32 ms)
 		look();
 		if (!area)
 			return;
+	}
+	if (battery != battery_told) {
+		battery_told = battery;
+		lv2_poke(area + XK_BATTERY_OFF, battery);
 	}
 	if (since < GAP_MS)
 		return;

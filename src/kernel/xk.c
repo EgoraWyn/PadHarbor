@@ -50,6 +50,10 @@ long xk_ioctl(u64 pad, u64 cmd, u64 buf, u64 len, u64 flag, u64 base)
 		c->rumble_seq++;
 		return 0;
 	}
+	if ((u8)cmd == 4 && buf && len == 1 && c->battery[0] == 1) {
+		B8(buf, 0) = c->battery[1];
+		return 0;
+	}
 	c->last_cmd = (u32)cmd;
 	c->n_ioctl++;
 	return CALL5(DS5K_K(XK_OPD_IOCTL), pad, cmd, buf, len, flag);

@@ -274,6 +274,8 @@ void ble_on_bond(const ble_bond *b)
 void ble_on_battery(u8 percent)
 {
 	log_printf("bt: battery %u %%", percent);
+	if (pad_owner() == PAD_BLUETOOTH)
+		rumble_battery(percent);
 }
 
 void ble_on_state(s32 state)
