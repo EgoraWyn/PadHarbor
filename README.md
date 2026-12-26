@@ -14,15 +14,19 @@ For firmware 4.93, by Bluetooth, USB cable or USB dongle, with room for more con
 | Other brands | | contributions welcome |
 
 All of it runs in memory only and is gone after a restart. Tested on one Super Slim.
-This is work in progress, not a finished release.
+This is work in progress: there is no release yet, the files are in this repository.
+
+**Next:** better rumble on the Xbox controller, the cause of the two hangs, DualSense and
+Xbox together, one download for everything, and the original project's newer work
+(DualShock 4, DualSense Edge). Test reports and other controllers are welcome under Issues.
 
 Built on [PS3-Dualsense](https://github.com/MrPrinceYL/PS3-Dualsense) by MrPrinceYL, a fork of
 [DualSense-PS3](https://github.com/domyno6773/DualSense-PS3) by domyno6773, and on
 [gippad](https://github.com/YouSsefDjOGeek/ps3-gippad-gamesir-ge7-se) by YouSsefDjOGeek.
 Licence: GPL-2.0. Not affiliated with Sony or Microsoft.
 
-**Everything below this line is the original project for CFW consoles.** Do not use its
-files on HEN.
+**On CFW, use the [original project](https://github.com/MrPrinceYL/PS3-Dualsense):** it is newer
+there. Everything below this line is an older copy of its page. Do not use its files on HEN.
 
 ---
 

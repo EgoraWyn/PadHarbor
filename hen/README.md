@@ -13,7 +13,8 @@ It lives in memory only. Nothing is installed, and a restart removes it.
 
 > **If webMAN stops answering or the console hangs, switch it off right away** (hold the
 > power button). webMAN can control the fan; if it hangs, the fan can stay at its last
-> speed while the console heats up. This happened once on the test console.
+> speed while the console heats up. This happened twice on the test console, both times with
+> the Xbox plugin.
 
 ## What works
 
