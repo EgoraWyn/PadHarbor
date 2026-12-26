@@ -25,6 +25,7 @@ void ble_tick(u32 ms);
 void ble_rx_event(const u8 *data, u32 len);     /* bytes from the interrupt endpoint */
 void ble_rx_acl(const u8 *data, u32 len);       /* bytes from the bulk endpoint */
 s32  ble_state(void);
+u32  ble_reports(void);                         /* since the connection */
 s32  ble_rumble(u8 strong, u8 weak);            /* 0..100; 0 = sent */
 
 /* provided by the owner */

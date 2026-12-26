@@ -15,7 +15,9 @@
 #include <sys/systime.h>
 #include <vsh/vsh.h>
 #include <vsh/plugin.h>
+#include <ppu-lv2.h>
 #include "gippad.h"
+#include "ble.h"
 
 SYS_MODULE_INFO(gippad, 0, 0, 1);
 SYS_MODULE_START(gippad_start);
@@ -35,9 +37,36 @@ static int pause_ms(vsh_plugin_thread *t, u32 ms)
 	return !vshPluginShouldStop(t);
 }
 
+/* degrees; the call webMAN uses for its display.  0 = CPU, 1 = RSX */
+static u32 temperature(u32 which)
+{
+	static u32 raw;
+
+	raw = 0;
+	{
+		lv2syscall2(383, which, (u64)(uintptr_t)&raw);
+		(void)p1;
+	}
+	return raw >> 24;
+}
+
+/* One line a minute: after a hang or a freeze it shows how far things went,
+   without anybody asking the console while a game runs. */
+static void minute(void)
+{
+	static const char *const who[] = { "none", "cable", "Bluetooth" };
+	u32 changes, small, large;
+
+	rumble_stats(&changes, &small, &large);
+	log_printf("alive: CPU %u, RSX %u degrees, pad %s, ble %d, %u reports",
+	           temperature(0), temperature(1), who[pad_owner()], ble_state(), ble_reports());
+	if (changes)
+		log_printf("alive: rumble %u changes, small motor %u times, large up to %u", changes, small, large);
+}
+
 static void run(vsh_plugin_thread *t)
 {
-	s32 r = 0, attempt;
+	s32 r = 0, attempt, seconds = 0;
 
 	log_init();
 	log_printf("gippad loaded; waiting 3 s");
@@ -75,6 +104,10 @@ static void run(vsh_plugin_thread *t)
 		if (attempt >= 250) {
 			attempt = 0;
 			usb_tick();
+			if (++seconds >= 60) {
+				seconds = 0;
+				minute();
+			}
 		}
 	}
 

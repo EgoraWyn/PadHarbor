@@ -174,6 +174,7 @@ s32 gip_rumble(u8 strong, u8 weak);          /* 0..100; 0 = sent */
 void rumble_reset(void);                     /* see rumble.c */
 void rumble_poll(u32 ms);
 void rumble_settings(void);
+void rumble_stats(u32 *changes, u32 *small, u32 *large);
 void usb_repeat(u32 ms);
 void vpad_repeat(u32 ms);
 s32 padtype_apply(s32 handle);   /* see padtype.c */

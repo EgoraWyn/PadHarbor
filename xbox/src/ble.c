@@ -306,6 +306,7 @@ static void set_state(s32 s)
 }
 
 s32 ble_state(void) { return b.state; }
+u32 ble_reports(void) { return b.reports; }
 
 /* ---- commands --------------------------------------------------------------- */
 

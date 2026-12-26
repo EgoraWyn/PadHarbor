@@ -7,8 +7,9 @@
  * from there.  Without it nothing happens.  Only reads kernel memory.
  *
  * Optional settings, read whenever a controller is plugged in: a text file with
- * up to three numbers, "large small push": strength of the two motors in percent
- * and the length of the push in milliseconds.
+ * up to four numbers, "large small push mix": strength of the two motors in
+ * percent, the length of the push in milliseconds, and how much the light motor
+ * joins in with the heavy one, in percent.
  */
 #include <ppu-lv2.h>
 #include <sys/file.h>
@@ -28,10 +29,15 @@
 #define REST_MS       60              /* off for so long: the motor stands still */
 
 /* The Xbox motors are stronger than a DualShock 3's, and the heavy one starts
-   slowly.  From rest it gets full power for a moment, then the real level. */
-static const u8 defaults[3] = { 55, 35, 40 };
-static const u8 limits[3] = { 100, 100, 200 };
-static u8 set[3] = { 55, 35, 40 };
+   slowly.  From rest it gets full power for a moment, then the real level.
+   Alone it is a dull hum, and games such as GTA V mostly use only the large
+   motor: the light one goes along to make it crisper. */
+#define SETTINGS      4
+#define FLOOR         10             /* below this the heavy motor hardly turns */
+#define PUSH_WEAK     60             /* the light motor during the push */
+static const u8 defaults[SETTINGS] = { 55, 35, 40, 50 };
+static const u8 limits[SETTINGS] = { 100, 100, 200, 100 };
+static u8 set[SETTINGS] = { 55, 35, 40, 50 };
 static volatile s32 want_settings;
 
 static u64 area;
@@ -39,6 +45,8 @@ static u32 look_ms, since;
 static u8 sent_strong, sent_weak;
 static u32 push_ms, rest_ms;
 static u32 logged;
+static u32 n_change, n_small, max_large; /* for the log */
+static u8 last_small, last_large;
 
 static inline u64 lv2_peek(u64 a)
 {
@@ -65,18 +73,20 @@ void rumble_settings(void)
 	char buf[64];
 	u64 n = 0, i;
 	u32 k = 0, v = 0, digits = 0;
-	u8 now[3] = { defaults[0], defaults[1], defaults[2] };
+	u8 now[SETTINGS];
 	s32 fd;
 
 	if (!want_settings)
 		return;
 	want_settings = 0;
+	for (i = 0; i < SETTINGS; i++)
+		now[i] = defaults[i];
 	if (sysLv2FsOpen(GIPPAD_SETTINGS_PATH, SYS_O_RDONLY, &fd, 0, NULL, 0) == 0) {
 		if (sysLv2FsRead(fd, buf, sizeof(buf), &n) != 0 || n > sizeof(buf))
 			n = 0;
 		sysLv2FsClose(fd);
 	}
-	for (i = 0; i <= n && k < 3; i++) {
+	for (i = 0; i <= n && k < SETTINGS; i++) {
 		if (i < n && buf[i] >= '0' && buf[i] <= '9') {
 			v = v > 999 ? v : v * 10 + (u32)(buf[i] - '0');
 			digits++;
@@ -86,9 +96,18 @@ void rumble_settings(void)
 			v = digits = 0;
 		}
 	}
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < SETTINGS; i++)
 		set[i] = now[i];
-	log_printf("rumble: large %u %%, small %u %%, push %u ms", set[0], set[1], set[2]);
+	log_printf("rumble: large %u %%, small %u %%, push %u ms, mix %u %%", set[0], set[1], set[2], set[3]);
+}
+
+/* What games asked for since the last call; for the log. */
+void rumble_stats(u32 *changes, u32 *small, u32 *large)
+{
+	*changes = n_change;
+	*small = n_small;
+	*large = max_large;
+	n_change = n_small = max_large = 0;
 }
 
 /* A controller was plugged in: its motors are off. */
@@ -107,7 +126,7 @@ void rumble_reset(void)
 void rumble_poll(u32 ms)
 {
 	u64 m;
-	u8 strong, weak, large;
+	u8 strong, weak, large, small, mixed;
 	u32 push;
 
 	if (since < REFRESH_MS)
@@ -131,13 +150,33 @@ void rumble_poll(u32 ms)
 		return;
 	m = lv2_peek(area + XK_MOTOR_OFF);
 	large = (u8)(m >> 48);
-	strong = (u8)((large * set[0] + 254) / 255);
-	weak = (u8)(m >> 56) ? set[1] : 0;
+	small = (u8)(m >> 56) != 0;
+	if (small != last_small || large != last_large) {
+		n_change++;
+		n_small += small && !last_small;
+		if (large > max_large)
+			max_large = large;
+		last_small = small;
+		last_large = large;
+	}
+	if (!large || !set[0])
+		strong = 0;
+	else if (set[0] <= FLOOR)
+		strong = set[0];
+	else
+		strong = (u8)(FLOOR + large * (set[0] - FLOOR) / 255);
+	weak = small ? set[1] : 0;
+	mixed = (u8)(strong * set[3] / 100);
+	if (mixed > weak)
+		weak = mixed;
 	push = 0;
 	if (strong && !sent_strong && rest_ms >= REST_MS)
-		push = set[2];
-	if (strong && (push || push_ms))
+		push = set[2] * (64u + large) / (64 + 255);      /* shorter for weak effects */
+	if (strong && (push || push_ms)) {
 		strong = 100;
+		if (set[3] && weak < PUSH_WEAK)
+			weak = PUSH_WEAK;
+	}
 	if (strong == sent_strong && weak == sent_weak && (!(strong | weak) || since < REFRESH_MS))
 		return;
 	if (pad_rumble(strong, weak) != 0)
