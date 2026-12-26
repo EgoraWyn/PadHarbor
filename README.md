@@ -2,7 +2,9 @@
 
 # PadHarbor
 
-Modern controllers on a PS3 with HEN 4.93: PlayStation 5 and Xbox Series, with room for more.
+### DualSense and Xbox controllers on PS3 HEN
+
+For firmware 4.93, by Bluetooth, USB cable or USB dongle, with room for more controllers.
 
 | Controller | How | State |
 |---|---|---|
