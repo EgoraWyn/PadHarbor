@@ -13,11 +13,12 @@ The goal is one tool for modern controllers on a PS3 with HEN:
 | Controller | How | State |
 |---|---|---|
 | DualSense (PS5) | Bluetooth | beta: buttons, rumble, motion, battery, player colour. [Instructions](hen/README.md) |
-| Xbox Series X\|S, model 1914 | USB cable | beta: buttons, sticks, triggers; no rumble yet. [Instructions](xbox/README.md) |
-| Xbox Series X\|S, model 1914 | USB Bluetooth dongle | planned |
+| Xbox Series X\|S, model 1914 | USB cable | experimental: buttons, sticks, triggers; rumble in the source only. **Known hang**, read the [instructions](xbox/README.md) first |
+| Xbox Series X\|S, model 1914 | USB Bluetooth dongle (Mercusys MA530) | works on the test console, source only so far. [Details](xbox/README.md#wireless) |
 | Other brands | | contributions welcome |
 
-Both run in memory only and are gone after a restart. Tested on one Super Slim.
+All of it runs in memory only and is gone after a restart. Tested on one Super Slim.
+This is work in progress, not a finished release.
 
 **Everything below this line is the original project for CFW consoles.** Do not use its
 files on HEN.
