@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.svg" width="128" alt="PadHarbor logo: a tilted controller with radio waves"></p>
+<p align="center"><img src="assets/logo.svg" width="128" alt="PadHarbor logo: a tilted controller"></p>
 
 # PadHarbor
 
