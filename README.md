@@ -14,7 +14,9 @@ For firmware 4.93, by Bluetooth, USB cable or USB dongle, with room for more con
 | Other brands | | contributions welcome |
 
 One plugin for all of them, also at the same time. It starts together with HEN from a USB
-stick or the hard disk and has a safety switch. **[How to install it](INSTALL.md)**
+stick or the hard disk and has a safety switch.
+
+**[Download](https://github.com/EgoraWyn/PadHarbor/releases)** · **[How to install it](INSTALL.md)**
 
 **Beta, tested on one Super Slim.** This version ran for an hour there, GTA V and
 LittleBigPlanet over Bluetooth, without a hang or a lost connection. Earlier builds hung the
