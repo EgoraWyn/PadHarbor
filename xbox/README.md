@@ -11,15 +11,15 @@ Part of PadHarbor: an Xbox Series X|S controller (**model 1914**, USB `045e:0b12
 | Buttons, sticks, triggers | XMB, GTA V, Minecraft (split screen with a DualSense), Sly 3, LittleBigPlanet |
 | Xbox button | the PS button |
 | Share button | a second Select |
-| Rumble | works in GTA V; the newest tuning has not been judged yet |
+| Rumble | works in GTA V; the light motor is hardly felt there, to be improved |
 | Battery | shown by the PS3, dongle only |
 | Reconnecting during a game | works, by cable and dongle |
 | Several Xbox controllers | one at a time; the cable has priority over the dongle |
 | Motion | the controller has no motion sensor |
 | Other Xbox models | untested, and this version ignores them |
 
-Known: over the dongle the link dropped twice in one session and came back after about four
-seconds; the game kept the player. A fix is in, a long test is still missing.
+An earlier build lost the dongle's link twice in one session ("no answer for 40 s"). Since the
+fix there was no drop in an hour of play.
 
 ## Buttons
 

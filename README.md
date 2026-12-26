@@ -16,10 +16,11 @@ For firmware 4.93, by Bluetooth, USB cable or USB dongle, with room for more con
 One plugin for all of them, also at the same time. It starts together with HEN from a USB
 stick or the hard disk and has a safety switch. **[How to install it](INSTALL.md)**
 
-**Beta, tested on one Super Slim.** The console hung twice during development; the cause is
-not proven, so read the warning in the instructions.
+**Beta, tested on one Super Slim.** This version ran for an hour there, GTA V and
+LittleBigPlanet over Bluetooth, without a hang or a lost connection. Earlier builds hung the
+console twice and the cause is not proven, so read the warning in the instructions.
 
-**Next:** a long test without a hang, the original project's newer work (DualShock 4,
+**Next:** nicer rumble on the Xbox controller, the original project's newer work (DualShock 4,
 DualSense Edge), other dongles. Test reports are welcome under Issues.
 
 Built on [PS3-Dualsense](https://github.com/MrPrinceYL/PS3-Dualsense) by MrPrinceYL, a fork of
