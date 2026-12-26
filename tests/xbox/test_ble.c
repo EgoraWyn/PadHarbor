@@ -10,6 +10,7 @@ static int n, bad, verbose;
 static int sc = 1, wrong_check, bad_point;           /* the controller knows Secure Connections */
 static B pka[64], pkb[64], dh[32], na[16], nb[16], mackey[16], smpbuf[80]; static int smplen;
 static int early;                        /* the keys overtake the event */
+static int yes, no; static B yespar[14];   /* answers to a link layer timing request */
 static int mute, answered;               /* no answer to the feature request */
 static int slow;                         /* one packet per step */
 #define C(x) do{n++;if(!(x)){bad++;printf("FAIL %d %s\n",__LINE__,#x);}}while(0)
@@ -112,6 +113,8 @@ static void dongle(const B *d, int l)
 	case 0x2016: cs(op, 0); answered = !mute; if (!mute) { B e[12] = { 4, 0, 0x40, 0, 1 }; ev(0x3e, e, 12); } break;
 	case 0x0406: cs(op, 0); down(0x16); break;
 	case 0x2013: cs(op, 0); break;
+	case 0x2020: C(l == 17); yes++; memcpy(yespar, a, 14); cc(op, 0, r, 2); break;
+	case 0x2021: C(l == 6 && a[2] == 0x3b); no++; cc(op, 0, r, 2); break;
 	default: cc(op, 0, r, 0);
 	}
 }
@@ -166,6 +169,8 @@ int main(int c, char **v)
 		C(ble_rumble(30, 40) == 0); run(20); C(out_strong == 30 && out_weak == 40);
 		/* asks for other timing: accepted and passed to the dongle */
 		{ B p[12] = { 0x12, 7, 8, 0, 6, 0, 6, 0, 0, 0, 0x2c, 1 }; tx(5, p, 12); unsigned i = qt; int s = 0; for (unsigned j = qh; j != i; j++) s |= !q[j % 256].acl && q[j % 256].d[0] == 0x13 && q[j % 256].d[1] == 0x20; C(s); } run(20);
+		/* the same one layer below: always answered */
+		{ B e[11] = { 6, 0x40, 0, 6, 0, 12, 0, 0, 0, 0x2c, 1 }; int y = yes, k = no; ev(0x3e, e, 11); run(20); C(yes == y + 1 && !memcmp(yespar, e + 1, 10)); e[3] = 2; ev(0x3e, e, 11); run(20); C(no == k + 1 && yes == y + 1); e[3] = 6; e[1] = 0x41; ev(0x3e, e, 11); run(20); C(yes == y + 1 && no == k + 1); }
 		/* switched off, switched on: back without pairing */
 		down(8); C(ble_state() == BLE_SCAN); C(ble_rumble(1, 1) != 0); run(1000); C(ble_state() == BLE_READY && bonds == 1);
 	} }

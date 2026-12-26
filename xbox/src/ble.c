@@ -226,6 +226,9 @@ void ble_s1(const u8 srand[16], const u8 mrand[16], u8 out[16])
 #define OP_LE_FEATURES    0x2016
 #define OP_LE_RAND        0x2018
 #define OP_LE_ENCRYPT     0x2019
+#define OP_LE_PARAM_YES   0x2020
+#define OP_LE_PARAM_NO    0x2021
+#define OP_LE_PHY         0x2031
 #define OP_RTL_DOWNLOAD   0xfc20
 #define OP_RTL_ROM        0xfc6d
 
@@ -484,12 +487,17 @@ static s32 fw_send(void)
 static void setup(void)
 {
 	static const u8 mask[] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0x9f, 0x00, 0x20 };
-	static const u8 lemask[] = { 0x1f, 0, 0, 0, 0, 0, 0, 0 };
+	/* with bit 5 the controller's own request for other timing (Vol 6 Part B
+	   5.1.7) comes to us.  Without it links broke with reason 22, "no answer
+	   for 40 s".  Bits 6 and 11 are only for the log. */
+	static const u8 lemask[] = { 0x7f, 0x08, 0, 0, 0, 0, 0, 0 };
+	static const u8 phy[] = { 0, 1, 1 };             /* stay with 1 Mbit/s */
 	static const u8 host[] = { 1, 0 };
 
 	command(OP_EVENT_MASK, mask, 8);
 	command(OP_LE_HOST, host, 2);
 	command(OP_LE_EVENT_MASK, lemask, 8);
+	command(OP_LE_PHY, phy, 3);
 	command(OP_ADDRESS, 0, 0);
 	command(OP_LE_BUFFERS, 0, 0);
 }
@@ -1028,6 +1036,29 @@ static void att_rx(const u8 *d, u32 len)
 	}
 }
 
+static s32 bad_timing(u32 lo, u32 hi, u32 lat, u32 to)
+{
+	return lo < 6 || lo > hi || hi > 3200 || lat > 499 || to < 10 || to > 3200 || to * 4 <= (lat + 1) * hi;
+}
+
+/* The same question one layer below.  It must be answered. */
+static void timing_request(const u8 *d)
+{
+	u32 lo = g16(d + 2), hi = g16(d + 4), lat = g16(d + 6), to = g16(d + 8);
+	u8 p[14];
+
+	ble_log("ble: timing asked (link): %u..%u x 1.25 ms, latency %u, timeout %u0 ms", lo, hi, lat, to);
+	memcpy(p, d, 2);
+	if (bad_timing(lo, hi, lat, to)) {
+		p[2] = 0x3b;
+		command(OP_LE_PARAM_NO, p, 3);
+		return;
+	}
+	memcpy(p + 2, d + 2, 8);
+	memset(p + 10, 0, 4);
+	command(OP_LE_PARAM_YES, p, 14);
+}
+
 /* Vol 3 Part A 4.20: the controller asks for other connection timing */
 static void signal_rx(const u8 *d, u32 len)
 {
@@ -1037,7 +1068,7 @@ static void signal_rx(const u8 *d, u32 len)
 		return;
 	if (d[0] == 0x12 && len >= 12) {
 		u32 lo = g16(d + 4), hi = g16(d + 6), lat = g16(d + 8), to = g16(d + 10);
-		s32 bad = lo < 6 || lo > hi || hi > 3200 || lat > 499 || to < 10 || to > 3200 || to * 4 <= (lat + 1) * hi;
+		s32 bad = bad_timing(lo, hi, lat, to);
 
 		ble_log("ble: timing asked: %u..%u x 1.25 ms, latency %u, timeout %u0 ms", lo, hi, lat, to);
 		p[0] = 0x13;
@@ -1391,6 +1422,12 @@ static void event(const u8 *e, u32 len)
 		} else if (d[0] == 0x04 && len >= 4 && g16(d + 2) == b.handle) {
 			if (b.state == BLE_SECURE && b.wait_features)
 				secure();
+		} else if (d[0] == 0x06 && len >= 11 && g16(d + 1) == b.handle) {
+			timing_request(d + 1);
+		} else if (d[0] == 0x07 && len >= 11) {
+			ble_log("ble: packet length now %u/%u", g16(d + 3), g16(d + 7));
+		} else if (d[0] == 0x0c && len >= 6) {
+			ble_log("ble: radio mode now %u/%u, status %02x", d[4], d[5], d[1]);
 		} else if (d[0] == 0x03 && len >= 10 && !d[1])
 			ble_log("ble: interval now %u x 1.25 ms, latency %u", g16(d + 4), g16(d + 6));
 		break;

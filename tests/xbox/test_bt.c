@@ -76,8 +76,9 @@ int main(int c, char **v)
 	for (unsigned i = 0; i < sizeof t / sizeof *t; i++) { memcpy(r, rest, 16); r[t[i].at] = t[i].bit; report(r); C(lastp.buttons == t[i].b); }
 	memcpy(r, rest, 16); r[0] = r[1] = 0; r[2] = r[3] = 0; r[4] = r[5] = r[6] = r[7] = 255; r[8] = 255; r[9] = 3; r[11] = 2; report(r); C(lastp.lx == -32768 && lastp.ly == 32767 && lastp.rx == 32767 && lastp.ry == -32767 && lastp.lt == 1023 && lastp.rt == 512); }
 	C(pad_rumble(12, 34) == 0); run(20); C(out_strong == 12 && out_weak == 34 && !cable_out);
-	/* off and on */
-	down(8); run(8); C(held && pad_owner() == PAD_NOBODY); run(1000); C(!held && pad_owner() == PAD_BLUETOOTH);
+	/* off and on: no message for a short break, one for a long one */
+	{ int k = notes; down(8); run(8); C(held && pad_owner() == PAD_NOBODY); run(1000); C(!held && pad_owner() == PAD_BLUETOOTH); run(20000); C(notes == k);
+	silent_pad = 1; down(8); run(14000); C(notes == k); run(1200); C(notes == k + 1); silent_pad = 0; run(16000); C(pad_owner() == PAD_BLUETOOTH && notes == k + 2); }
 	/* the cable has priority, afterwards Bluetooth goes on */
 	C(plug(0) == 0); run(100); C(pad_owner() == PAD_CABLE && reg && !held); { int u = upd; report(rest); C(upd == u); B g[48] = { 0x20, 0, 1, 0x2c, 0x10 }; deliver(6, 0x82, g, 48); C(upd == u + 1 && lastp.buttons == PAD_BTN_A); int o = cable_out; run(8); C(pad_rumble(5, 5) == 0 && cable_out > o); run(8); }
 	C(unplug(0) == 0); run(8); C(pad_owner() == PAD_BLUETOOTH && !held); { int u = upd; report(rest); C(upd == u + 1); }

@@ -47,6 +47,7 @@ static struct {
 	s32 pkt_busy;
 
 	s32 start, came, went;       /* for the worker */
+	u32 quiet_ms;                /* gone, but not reported yet */
 	u32 logged;
 } bt;
 
@@ -370,7 +371,7 @@ static void write_bond(const ble_bond *b)
 void bt_work(u32 ms)
 {
 	ble_bond copy;
-	s32 start, save, came, went;
+	s32 start, save, came, went, tell = 0;
 
 	pad_lock();
 	start = bt.dev_id >= 0 && !bt.closing && bt.start;
@@ -416,11 +417,22 @@ void bt_work(u32 ms)
 	/* also after the cable has let go of the pad */
 	if (ble_state() == BLE_READY && pad_owner() == PAD_NOBODY)
 		pad_take(PAD_BLUETOOTH);
+	/* a drop that is over within the time games do not notice either
+	   (vpad.c) is not worth a message */
+	if (went && !came)
+		bt.quiet_ms = 15000;
+	else if (came) {
+		tell = bt.quiet_ms ? 0 : 1;
+		bt.quiet_ms = 0;
+	} else if (bt.quiet_ms) {
+		bt.quiet_ms = bt.quiet_ms > ms ? bt.quiet_ms - ms : 0;
+		tell = bt.quiet_ms ? 0 : 2;
+	}
 	pad_unlock();
 	/* a message box is slow: never with the lock */
-	if (came)
+	if (tell == 1)
 		vshNotify("Xbox controller connected (Bluetooth)");
-	else if (went)
+	else if (tell == 2)
 		vshNotify("Xbox controller disconnected");
 }
 
