@@ -1,14 +1,8 @@
-# PS3 DualSense: a DualShock 3 experience for the PS5 controller
+<p align="center"><img src="assets/logo.svg" width="128" alt="PadHarbor logo: a tilted controller with radio waves"></p>
 
-[![License: GPL v2](https://img.shields.io/badge/License-GPL_v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
-[![Platform](https://img.shields.io/badge/Platform-PS3_CFW_(Cobra)-orange.svg)]()
-[![Firmware](https://img.shields.io/badge/Kernel-4.84_CEX-informational.svg)]()
-[![Status](https://img.shields.io/badge/Status-Working_on_hardware-brightgreen.svg)]()
-[![Release](https://img.shields.io/github/v/release/MrPrinceYL/PS3-Dualsense)](https://github.com/MrPrinceYL/PS3-Dualsense/releases/latest)
+# PadHarbor
 
-## On PS3HEN 4.93 (this fork, beta)
-
-The goal is one tool for modern controllers on a PS3 with HEN:
+Modern controllers on a PS3 with HEN 4.93: PlayStation 5 and Xbox Series, with room for more.
 
 | Controller | How | State |
 |---|---|---|
@@ -20,10 +14,23 @@ The goal is one tool for modern controllers on a PS3 with HEN:
 All of it runs in memory only and is gone after a restart. Tested on one Super Slim.
 This is work in progress, not a finished release.
 
+Built on [PS3-Dualsense](https://github.com/MrPrinceYL/PS3-Dualsense) by MrPrinceYL, a fork of
+[DualSense-PS3](https://github.com/domyno6773/DualSense-PS3) by domyno6773, and on
+[gippad](https://github.com/YouSsefDjOGeek/ps3-gippad-gamesir-ge7-se) by YouSsefDjOGeek.
+Licence: GPL-2.0. Not affiliated with Sony or Microsoft.
+
 **Everything below this line is the original project for CFW consoles.** Do not use its
 files on HEN.
 
 ---
+
+# PS3 DualSense: a DualShock 3 experience for the PS5 controller
+
+[![License: GPL v2](https://img.shields.io/badge/License-GPL_v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
+[![Platform](https://img.shields.io/badge/Platform-PS3_CFW_(Cobra)-orange.svg)]()
+[![Firmware](https://img.shields.io/badge/Kernel-4.84_CEX-informational.svg)]()
+[![Status](https://img.shields.io/badge/Status-Working_on_hardware-brightgreen.svg)]()
+[![Release](https://img.shields.io/github/v/release/MrPrinceYL/PS3-Dualsense)](https://github.com/MrPrinceYL/PS3-Dualsense/releases/latest)
 
 A PS3 plugin that makes the **PlayStation 5 DualSense** behave like a
 **DualShock 3**: one controller, port 1, PS button, motion, rumble, battery
