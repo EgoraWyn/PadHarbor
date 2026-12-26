@@ -16,6 +16,7 @@
  *   padtype.c  makes games accept the virtual pad (kernel memory, 4.93 only)
  *   rumble.c  passes a game's rumble on, if the kernel part is loaded
  *   log.c   appends lines to GIPPAD_LOG_PATH
+ *   start.c  safety switch for automatic starts, loads the kernel parts
  *   main.c  module entry points and the worker thread
  */
 #ifndef GIPPAD_H
@@ -39,13 +40,17 @@
 #define GIPPAD_EP_OUT_EXPECTED 0x02
 #define GIPPAD_PACKET_MAX      64
 
-#define GIPPAD_LOG_PATH "/dev_hdd0/tmp/xboxpad.log"
-#define GIPPAD_SETTINGS_PATH "/dev_hdd0/tmp/xboxpad.txt"
+/* Everything PadHarbor keeps on the hard disk. */
+#define PH_FOLDER            "/dev_hdd0/padharbor"
+#define PH_GUARD_PATH        PH_FOLDER "/guard.txt"         /* start.c */
+#define GIPPAD_LOG_PATH      PH_FOLDER "/log.txt"
+#define GIPPAD_OLD_LOG_PATH  PH_FOLDER "/log_previous.txt"
+#define GIPPAD_SETTINGS_PATH PH_FOLDER "/rumble.txt"
 /* the dongle's firmware (linux-firmware, rtl_bt/) and the pairing: its key is
    private to this console */
-#define BT_FIRMWARE_PATH "/dev_hdd0/tmp/rtl8761bu_fw.bin"
-#define BT_CONFIG_PATH   "/dev_hdd0/tmp/rtl8761bu_config.bin"
-#define BT_KEY_PATH      "/dev_hdd0/tmp/xboxpad_key.bin"
+#define BT_FIRMWARE_PATH     PH_FOLDER "/rtl8761bu_fw.bin"
+#define BT_CONFIG_PATH       PH_FOLDER "/rtl8761bu_config.bin"
+#define BT_KEY_PATH          PH_FOLDER "/key.bin"
 
 /* ---- decoded controller state ------------------------------------------- */
 
@@ -141,6 +146,12 @@ void log_init(void);
 void log_shutdown(void);
 void log_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void log_hex(const char *tag, const u8 *data, u32 len);
+
+/* ---- start.c ------------------------------------------------------------ */
+
+s32  start_allowed(void);                    /* starts the log as well */
+void start_kernel_parts(void);
+void start_went_well(void);
 
 /* ---- usb.c -------------------------------------------------------------- */
 

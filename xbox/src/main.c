@@ -19,7 +19,7 @@
 #include "gippad.h"
 #include "ble.h"
 
-SYS_MODULE_INFO(gippad, 0, 0, 1);
+SYS_MODULE_INFO(padharbor, 0, 0, 1);
 SYS_MODULE_START(gippad_start);
 SYS_MODULE_STOP(gippad_stop);
 
@@ -66,18 +66,19 @@ static void minute(void)
 
 static void run(vsh_plugin_thread *t)
 {
-	s32 r = 0, attempt, seconds = 0;
+	s32 r = 0, attempt, seconds = 0, minutes = 0;
 
-	log_init();
-	log_printf("gippad loaded; waiting 3 s");
+	if (!start_allowed())
+		goto quiet;
+	log_printf("PadHarbor loaded; waiting 5 s");
 
 	/* ps3xpad's lesson: loaded from boot_plugins.txt, cellUsbd may still be
 	   coming up (0x80110001) and the notification service may not show
 	   messages yet; 10 s is the margin the webMAN-era plugins use.  Loaded
 	   by hand through webMAN the wait is unnecessary but harmless. */
-	if (!pause_ms(t, 3000))
+	if (!pause_ms(t, 5000))
 		goto out;
-	log_printf("gippad start");
+	start_kernel_parts();
 
 	/* A bounded retry on "not initialized" only (ps3xpad does the same); any
 	   other code is final.  Nothing here can spin. */
@@ -90,10 +91,10 @@ static void run(vsh_plugin_thread *t)
 			goto out;
 	}
 	if (r != 0) {
-		vshNotify("Xbox controller plugin: USB registration failed, see xboxpad.log");
+		vshNotify("PadHarbor: USB registration failed, see " GIPPAD_LOG_PATH "");
 		goto out;   /* the module stays loaded but inert; unload it with webMAN */
 	}
-	vshNotify("Xbox controller plugin loaded");
+	vshNotify("PadHarbor is on");
 
 	/* Input arrives through cellUsbd's callbacks; this only repeats it. */
 	for (attempt = 0; !vshPluginShouldStop(t); attempt++) {
@@ -107,13 +108,17 @@ static void run(vsh_plugin_thread *t)
 			if (++seconds >= 60) {
 				seconds = 0;
 				minute();
+				if (++minutes == 3)
+					start_went_well();
 			}
 		}
 	}
 
 out:
 	usb_unregister();   /* detaches the pad, closes the pipes, unregisters the LDD */
-	log_printf("gippad stop");
+	start_went_well();
+	log_printf("PadHarbor stopped");
+quiet:
 	log_shutdown();
 }
 
@@ -122,7 +127,7 @@ int gippad_start(size_t args, void *argp)
 	(void)args;
 	(void)argp;
 	/* On the loader's thread: start the worker and return at once. */
-	vshPluginThreadStart(&worker, run, 1000, 0x4000, "gippad");
+	vshPluginThreadStart(&worker, run, 1000, 0x4000, "padharbor");
 	return SYS_PRX_RESIDENT;
 }
 

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #---------------------------------------------------------------------------------
-# xboxpad: a wired Xbox Series X|S controller (GIP protocol) as a PS3 controller,
+# padharbor: a wired Xbox Series X|S controller (GIP protocol) as a PS3 controller,
 # as a VSH plugin for HEN.  From gippad (see README.md).  `make' builds:
-#   xboxpad.sprx   the signed, padded module: the file to load
-#   xboxpad.prx    the module before signing
+#   padharbor.sprx   the signed, padded module: the file to load
+#   padharbor.prx    the module before signing
 #
 # Shape: PSL1GHT's templates/vsh-plugin (PRX.md, "VSH plugins"), plus one
 # addition.  The plugin calls two of the XMB's libraries that the toolchain does
@@ -31,7 +31,7 @@ include $(PSL1GHT)/ppu_rules
 # INCLUDES is a list of directories containing extra header files
 # STUBLIBS are the import-stub libraries built from stub/<lib>/<lib>.nids
 #---------------------------------------------------------------------------------
-TARGET		:=	xboxpad
+TARGET		:=	padharbor
 BUILD		:=	build
 SOURCES		:=	src
 INCLUDES	:=	src
@@ -42,7 +42,7 @@ STUBLIBS	:=	cellUsbd sys_io
 #---------------------------------------------------------------------------------
 CFLAGS		=	-O2 -Wall -Wextra -mcpu=cell $(MACHDEP) $(INCLUDE)
 CXXFLAGS	=	$(CFLAGS)
-ASFLAGS		=	$(MACHDEP) $(INCLUDE)
+ASFLAGS		=	$(MACHDEP) $(INCLUDE) -Wa,-I$(TOPDIR)/kernel
 
 # -nostdlib: no newlib, no libgcc unless listed in LIBS, no start files.  The
 # plugin uses the XMB's own C library and heap through libvsh (PRX.md).

@@ -4,5 +4,6 @@
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd); B=${1:-$(mktemp -d)}/xbox
 rm -rf "$B"; mkdir -p "$B"; cp -r "$R/src" "$R/stub" "$R/Makefile" "$B"
-docker run --rm -u "$(id -u):$(id -g)" -v "$B:/xb" -w /xb ps3-psl1ght-045c225 sh -c 'make && prxgen check xboxpad.prx'
-sha256sum "$B/xboxpad.sprx"
+mkdir "$B/kernel"; cp "$R/../hen/ds5k_hen.bin" "$R/../hen/xk.bin" "$B/kernel"
+docker run --rm -u "$(id -u):$(id -g)" -v "$B:/xb" -w /xb ps3-psl1ght-045c225 sh -c 'make && prxgen check padharbor.prx'
+sha256sum "$B/padharbor.sprx"

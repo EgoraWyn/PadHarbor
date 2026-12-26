@@ -12,7 +12,7 @@ void log_printf(const char *f, ...) { va_list a; if (!verbose) return; va_start(
 void log_hex(const char *t, const u8 *d, u32 l) { (void)t; (void)d; (void)l; }
 /* files */
 static int f_open, no_fw; static B keyfile[64]; static u32 keylen, fpos;
-s32 sysLv2FsOpen(const char *p, s32 fl, s32 *fd, u32 m, const void *a, u64 l) { (void)m; (void)a; (void)l; C(!t_locked); *fd = strstr(p, "_fw.bin") ? 1 : strstr(p, "_config") ? 2 : strstr(p, "_key") ? 3 : 4; if (*fd == 4 || (no_fw && *fd < 3) || (*fd == 3 && !(fl & 1) && !keylen)) return -1; if (fl & SYS_O_TRUNC) keylen = 0; f_open++; fpos = 0; return 0; }
+s32 sysLv2FsOpen(const char *p, s32 fl, s32 *fd, u32 m, const void *a, u64 l) { (void)m; (void)a; (void)l; C(!t_locked); *fd = strstr(p, "_fw.bin") ? 1 : strstr(p, "_config") ? 2 : strstr(p, "/key.bin") ? 3 : 4; if (*fd == 4 || (no_fw && *fd < 3) || (*fd == 3 && !(fl & 1) && !keylen)) return -1; if (fl & SYS_O_TRUNC) keylen = 0; f_open++; fpos = 0; return 0; }
 s32 sysLv2FsRead(s32 fd, void *b, u64 l, u64 *d) { const B *s = fd == 1 ? fw : fd == 2 ? cfg : keyfile; u32 t = fd == 1 ? fwlen : fd == 2 ? 6 : keylen; if (l > t) l = t; memcpy(b, s, l); *d = l; return 0; }
 s32 sysLv2FsWrite(s32 fd, const void *b, u64 l, u64 *d) { C(fd == 3 && l <= 64); memcpy(keyfile, b, l); keylen = l; *d = l; return 0; }
 s32 sysLv2FsClose(s32 fd) { (void)fd; f_open--; return 0; }

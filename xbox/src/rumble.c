@@ -8,8 +8,8 @@
  *
  * Optional settings, read whenever a controller is plugged in: a text file with
  * up to four numbers, "large small push mix": strength of the two motors in
- * percent, the length of the push in milliseconds, and how much the light motor
- * joins in with the heavy one, in percent.
+ * percent, the length of the push in milliseconds, and how much of the heavy
+ * motor's work the light one takes over (0 = none, 50 = normal).
  */
 #include <ppu-lv2.h>
 #include <sys/file.h>
@@ -31,9 +31,13 @@
 /* The Xbox motors are stronger than a DualShock 3's, and the heavy one starts
    slowly.  From rest it gets full power for a moment, then the real level.
    Alone it is a dull hum, and games such as GTA V mostly use only the large
-   motor: the light one goes along to make it crisper. */
+   motor.  So weak effects (a dirt road) go mainly to the light motor, and the
+   heavy one comes in towards SPLIT and hits hard above it (a crash). */
 #define SETTINGS      4
 #define FLOOR         10             /* below this the heavy motor hardly turns */
+#define SPLIT         128
+#define LIGHT_LOW     20             /* the light motor with a mix of 50: from ... */
+#define LIGHT_HIGH    45             /* ... to, reached at SPLIT */
 #define PUSH_WEAK     60             /* the light motor during the push */
 static const u8 defaults[SETTINGS] = { 55, 35, 40, 50 };
 static const u8 limits[SETTINGS] = { 100, 100, 200, 100 };
@@ -166,14 +170,23 @@ void rumble_poll(u32 ms)
 	else
 		strong = (u8)(FLOOR + large * (set[0] - FLOOR) / 255);
 	weak = small ? set[1] : 0;
-	mixed = (u8)(strong * set[3] / 100);
+	mixed = 0;
+	if (large && set[0] && set[3]) {
+		u32 v = large < SPLIT ? large : SPLIT;
+
+		v = (LIGHT_LOW + v * (LIGHT_HIGH - LIGHT_LOW) / SPLIT) * set[3] / 50;
+		mixed = (u8)(v > 100 ? 100 : v);
+		if (large < SPLIT)
+			strong = (u8)(strong * large / SPLIT);
+	}
 	if (mixed > weak)
 		weak = mixed;
 	push = 0;
 	if (strong && !sent_strong && rest_ms >= REST_MS)
 		push = set[2] * (64u + large) / (64 + 255);      /* shorter for weak effects */
 	if (strong && (push || push_ms)) {
-		strong = 100;
+		if (large >= SPLIT || !set[3])
+			strong = 100;
 		if (set[3] && weak < PUSH_WEAK)
 			weak = PUSH_WEAK;
 	}

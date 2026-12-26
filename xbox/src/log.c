@@ -35,6 +35,9 @@ void log_init(void)
 {
 	sys_mutex_attr_t attr;
 
+	/* one log per start; the one before is kept, it may show a freeze */
+	sysLv2FsUnlink(GIPPAD_OLD_LOG_PATH);
+	sysLv2FsRename(GIPPAD_LOG_PATH, GIPPAD_OLD_LOG_PATH);
 	sysMutexAttrInitialize(attr);
 	log_t0_us = now_us();
 	/* Lines come from the worker thread and from cellUsbd's callback threads

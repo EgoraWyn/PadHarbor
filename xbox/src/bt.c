@@ -382,14 +382,23 @@ void bt_work(u32 ms)
 		write_bond(&copy);
 	if (start) {
 		if (!fw_len) {
-			fw_len = read_file(BT_FIRMWARE_PATH, fw_data, sizeof(fw_data));
-			cfg_len = read_file(BT_CONFIG_PATH, cfg_data, sizeof(cfg_data));
+			static const char *const from[][2] = {
+				{ BT_FIRMWARE_PATH, BT_CONFIG_PATH },
+				{ "/dev_usb000/padharbor/rtl8761bu_fw.bin", "/dev_usb000/padharbor/rtl8761bu_config.bin" },
+				{ "/dev_usb001/padharbor/rtl8761bu_fw.bin", "/dev_usb001/padharbor/rtl8761bu_config.bin" }
+			};
+			u32 i;
+
+			for (i = 0; i < 3 && !fw_len; i++) {
+				fw_len = read_file(from[i][0], fw_data, sizeof(fw_data));
+				cfg_len = read_file(from[i][1], cfg_data, sizeof(cfg_data));
+			}
 		}
 		if (!save && read_file(BT_KEY_PATH, (u8 *)&copy, sizeof(copy)) != sizeof(copy))
 			memset(&copy, 0, sizeof(copy));
 		log_printf("bt: firmware file %u bytes, known controller: %s", fw_len, copy.valid ? "yes" : "no");
 		if (!fw_len)
-			vshNotify("Bluetooth dongle: firmware file missing, see xboxpad.log");
+			vshNotify("Bluetooth dongle: firmware file missing, see the README");
 	}
 
 	pad_lock();
