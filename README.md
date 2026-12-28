@@ -4,253 +4,87 @@
 
 ### DualSense and Xbox controllers on PS3 HEN
 
-For firmware 4.93, by Bluetooth, USB cable or USB dongle, with room for more controllers.
+One plugin that lets a PS3 with **PS3HEN on firmware 4.93** use a PS5 or Xbox Series controller,
+in the menu and in games, also both at the same time.
 
-| Controller | How | State |
-|---|---|---|
-| DualSense (PS5) | Bluetooth | buttons, rumble, motion, battery, player colour. [Details](hen/README.md) |
-| Xbox Series X\|S, model 1914 | USB Bluetooth dongle (Mercusys MA530) | buttons, rumble, battery, reconnects by itself. [Details](xbox/README.md) |
-| Xbox Series X\|S, model 1914 | USB cable | buttons, rumble. [Details](xbox/README.md) |
-| Other brands | | contributions welcome |
+**[Download](https://github.com/EgoraWyn/PadHarbor/releases)** · **[How to install it](INSTALL.md)** · [Report a problem](https://github.com/EgoraWyn/PadHarbor/issues)
 
-One plugin for all of them, also at the same time. It starts together with HEN from a USB
-stick or the hard disk and has a safety switch.
+> **Beta, at your own risk.** Tested on one console, a Super Slim with PS3HEN 3.6.0. It has hung
+> three times with PadHarbor running, and the cause is not proven. Read
+> [Known problems](#known-problems) first.
 
-**[Download](https://github.com/EgoraWyn/PadHarbor/releases)** · **[How to install it](INSTALL.md)**
+## What works
 
-**Beta, tested on one Super Slim.** This version ran for an hour there, GTA V and
-LittleBigPlanet over Bluetooth, without a hang or a lost connection. Earlier builds hung the
-console twice and the cause is not proven, so read the warning in the instructions.
+| | DualSense (PS5) | Xbox Series X\|S, model 1914 | Xbox Series X\|S, model 1914 |
+|---|---|---|---|
+| **Connection** | Bluetooth | USB Bluetooth dongle | USB cable |
+| Buttons, sticks, triggers | yes | yes | yes |
+| PS button | yes | Xbox button | Xbox button |
+| Rumble | yes | yes, needs tuning | yes, needs tuning |
+| Motion | yes | the controller has none | the controller has none |
+| Battery in the PS menu | yes | yes | no |
+| Reconnects during a game | yes | yes | yes |
+| Extra hardware | none | Mercusys MA530 | none |
 
-**Next:** nicer rumble on the Xbox controller, the original project's newer work (DualShock 4,
-DualSense Edge), other dongles. Test reports are welcome under Issues.
+Played with it: GTA V, LittleBigPlanet, and Minecraft in split screen with both controllers.
+More in the details: [DualSense](hen/README.md) · [Xbox](xbox/README.md).
 
-Built on [PS3-Dualsense](https://github.com/MrPrinceYL/PS3-Dualsense) by MrPrinceYL, a fork of
-[DualSense-PS3](https://github.com/domyno6773/DualSense-PS3) by domyno6773, and on
-[gippad](https://github.com/YouSsefDjOGeek/ps3-gippad-gamesir-ge7-se) by YouSsefDjOGeek.
-Licence: GPL-2.0. Not affiliated with Sony or Microsoft.
+**Not supported:** other firmware than 4.93, CFW, PS2 games, other dongles, other Xbox models.
 
-**On CFW, use the [original project](https://github.com/MrPrinceYL/PS3-Dualsense):** it is newer
-there. Everything below this line is an older copy of its page. Do not use its files on HEN.
+## Quick start
 
----
+1. Unpack the download and copy what is inside the folder `usb` to a **FAT32** USB stick.
+2. If you have your own `/dev_hdd0/boot_plugins.txt`, copy its lines to the list on the stick:
+   HEN reads that one instead.
+3. Plug the stick in, start the console and enable HEN. **"PadHarbor is on"** appears.
+4. DualSense: pair it in the PS3's Bluetooth settings. Xbox: plug in the cable, or the dongle and
+   hold the controller's pairing button until it blinks faster.
 
-# PS3 DualSense: a DualShock 3 experience for the PS5 controller
+The [installation guide](INSTALL.md) has every step, the start from the hard disk, and how to switch it off.
 
-[![License: GPL v2](https://img.shields.io/badge/License-GPL_v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
-[![Platform](https://img.shields.io/badge/Platform-PS3_CFW_(Cobra)-orange.svg)]()
-[![Firmware](https://img.shields.io/badge/Kernel-4.84_CEX-informational.svg)]()
-[![Status](https://img.shields.io/badge/Status-Working_on_hardware-brightgreen.svg)]()
-[![Release](https://img.shields.io/github/v/release/MrPrinceYL/PS3-Dualsense)](https://github.com/MrPrinceYL/PS3-Dualsense/releases/latest)
+## Is it safe?
 
-A PS3 plugin that makes the **PlayStation 5 DualSense** behave like a
-**DualShock 3**: one controller, port 1, PS button, motion, rumble, battery
-level, pairing and charging over the USB cable, in the XMB, in PS3 games and
-in PS2 games. No virtual pad, no "reassign to port 7", no button
-combinations.
+- It starts after HEN and does not change the firmware, so it cannot keep the console from starting.
+- Without the stick everything is as before.
+- If the console freezes within three minutes of the start, PadHarbor stays off until you allow
+  it again.
+- On a kernel it does not recognise, the system parts refuse to load.
 
-Fork of [domyno6773/DualSense-PS3](https://github.com/domyno6773/DualSense-PS3)
-(DS45Pad). The upstream virtual-pad modes are still there; this fork adds a
-**native mode** in which the PS3's own HID gamepad driver handles the
-DualSense, patched at run time by two small kernel payloads.
+## Known problems
 
-> [!CAUTION]
-> The native mode patches the LV2 kernel. It is written for and tested on
-> **one** setup: CECH-2004B, **4.84 Rebug REX (CEX kernel), Cobra 8.1**,
-> webMAN MOD. On any other kernel the payloads check their signatures and do
-> nothing. Use at your own risk and keep a recovery USB stick ready (below).
+- **Hangs.** Two with earlier builds: one while loading, one while a PC kept reading the console's
+  memory through webMAN. One with version 0.1.0, after 22 hours, when starting PKGi; similar hangs
+  of PKGi are reported without PadHarbor. No cause is proven.
+  **If the console hangs, switch it off right away** (hold the power button): the fan may stay
+  slow while it heats up.
+- The Xbox controller's rumble is not nice yet.
+- If a controller moves the menu but not the game, another one is player 1: Settings > Accessory
+  Settings > Reassign Controllers.
 
----
+## Help wanted
 
-## What works (native mode)
+Most useful are reports from other consoles, also when everything worked: open an
+[issue](https://github.com/EgoraWyn/PadHarbor/issues) with your model, HEN version and
+`/dev_hdd0/padharbor/log.txt` (never `key.bin`). Support for other controllers and dongles is welcome too.
 
-| DualShock 3 behaviour | DualSense in this fork |
+**Next:** better rumble on the Xbox controller, DualShock 4 and DualSense Edge, other dongles.
+
+## For developers
+
+| Folder | |
 |---|---|
-| One controller, the system assigns port 1, 2, … | Yes, the system's own pad driver, no second pad |
-| PS button: XMB, in-game menu, wake the console from standby | Yes |
-| Pair by plugging in the USB cable | Yes, no Bluetooth scan in the settings |
-| Plug the cable in while playing: switch to USB, **keep the port** | Yes, the USB pad takes over the BT pad's registration, input runs over USB |
-| Cable in while off: charge only, PS button connects | Yes, lightbar pulses orange while charging |
-| PS menu: battery level, Turn Off the Controller, Controller Settings | Yes, over Bluetooth and USB |
-| Rumble, Sixaxis motion, pressure-style triggers | Yes |
-| Player number on the controller | Player LEDs plus a lightbar colour per port (port 1 = blue) |
-| PS2 emulator (`ps2_netemu`, PS2 games): Bluetooth, PS button, USB | Yes, after a one-click patch of the emulator (below): same behaviour as in the XMB (pairing, cable handover, charge-only, rumble, LEDs, battery, motion, pressure) |
-
-Supported: DualSense (`054c:0ce6`). The DualSense Edge (`054c:0df2`) gets the
-input, rumble and motion handling but not the USB pairing. DualShock 4 and
-other pads use the upstream virtual-pad modes.
-
----
-
-## Installation
-
-You need:
-
-- A PS3 with **4.84 Rebug REX** (CEX), **Cobra** and **webMAN MOD**
-  installed. webMAN MOD runs an FTP server, which is used to copy the files.
-- A Windows PC in the same network as the PS3 (cable or Wi-Fi).
-- The download: `ds45pad_v<version>.zip` from the
-  [Releases](https://github.com/MrPrinceYL/PS3-Dualsense/releases) page,
-  unpacked (right-click > Extract All).
-- A USB cable for the DualSense (USB-C to USB-A).
-
-### Step 1: find the PS3's IP address
-
-On the PS3: **Settings > Network Settings > Settings and Connection Status
-List**. Note the **IP Address**, for example `192.168.178.121`.
-
-### Step 2: connect to the PS3 from the PC
-
-Leave the PS3 on, in the XMB (the main menu). On the PC, open File Explorer,
-click into the address bar at the top, type `ftp://` followed by the IP
-address (for example `ftp://192.168.178.121`) and press Enter. You now see
-the PS3's folders. (Instead of File Explorer you can use any FTP program,
-such as FileZilla; user name and password are not needed.)
-
-### Step 3: copy the plugin
-
-1. On the PS3 side, open `dev_hdd0`, then `plugins`. If there is no
-   `plugins` folder, create it (right-click > New > Folder).
-2. From the unpacked download, drag the folder `ps3_ready/plugins/ds45pad`
-   into `plugins` on the PS3. You end up with `/dev_hdd0/plugins/ds45pad/`
-   holding `ds45pad_vsh.sprx`, `ds45pad.txt`, `ds5k.bin`, `ds5p.bin` and two
-   more files.
-
-### Step 4: load the plugin at boot
-
-The PS3 loads the plugins listed in `/dev_hdd0/boot_plugins.txt`.
-
-1. Copy `dev_hdd0/boot_plugins.txt` from the PS3 to your desktop. Keep a
-   second copy as a backup.
-2. Open it with Notepad and add this line at the **end** (other plugins,
-   such as webMAN MOD, stay in the file above it):
-   ```text
-   /dev_hdd0/plugins/ds45pad/ds45pad_vsh.sprx
-   ```
-3. Save it and copy it back to `dev_hdd0` on the PS3, replacing the old one.
-
-If the PS3 has no `boot_plugins.txt` at all, copy `ps3_ready/boot_plugins.txt`
-from the download to `dev_hdd0`. Do **not** do this if the file exists: it
-would replace your other plugins.
-
-### Step 5: restart and pair
-
-1. Restart the PS3.
-2. Connect the DualSense to the PS3 with the USB cable and press the PS
-   button. It is now paired and works as controller 1.
-3. Unplug the cable and press the PS button: it connects over Bluetooth. From
-   now on you only need the cable to charge.
-
-### Step 6 (optional): PS2 games
-
-PS2 games run in the PS3's built-in PS2 emulator, where the plugin is not
-active. A small installer adds the DualSense to the emulator on your PS3;
-afterwards it behaves there exactly as in the XMB (Bluetooth, PS button,
-pairing and charging over the cable, rumble, LEDs, battery level, motion).
-
-1. Install [Python 3](https://www.python.org/downloads/) on the PC (free).
-   In the first installer window, tick **"Add python.exe to PATH"**, then
-   click Install Now.
-2. PS3 on, in the XMB.
-3. In the unpacked download, open the folder `ps2_netemu` and double-click
-   `install_ps2_netemu.bat`. If Windows shows "Windows protected your PC",
-   click **More info > Run anyway**.
-4. Enter the PS3's IP address (step 1) and press Enter.
-5. Wait until it says `done: patched emulator installed and verified on the
-   PS3`. This takes about a minute.
-6. Start a PS2 game and press the PS button on the DualSense. No restart
-   needed.
-
-The installer first saves a copy of the original emulator on the PS3. To undo
-everything, double-click `restore_ps2_netemu.bat`. More details and
-troubleshooting: [`ps2_netemu/README.txt`](ps2_netemu/README.txt).
-
-> [!NOTE]
-> scetool and the PS3 keys may not be redistributed, so they are not in the
-> download. The installer fetches them once from aldostools' public
-> repositories ([webMAN-MOD](https://github.com/aldostools/webMAN-MOD):
-> `scetool.exe`, `zlib1.dll`; [Mamba](https://github.com/aldostools/Mamba):
-> key files) and checks each file against a fixed hash. Sony's emulator itself
-> is never downloaded or shipped: the one on your PS3 is patched.
-
-### Updating
-
-Repeat step 3 (replace the files in `/dev_hdd0/plugins/ds45pad/`), restart
-the PS3, and for PS2 games run `install_ps2_netemu.bat` again. Your pairings
-are kept.
-
-### If the PS3 no longer starts (recovery)
-
-1. Format a USB stick as FAT32 and put an empty text file named
-   `boot_plugins.txt` on it.
-2. Plug it into the USB port closest to the right edge of the PS3 and
-   switch the PS3 on: it starts without plugins.
-3. Connect over FTP (step 2) and put your backup of `boot_plugins.txt` back
-   on `dev_hdd0`. More in [`recovery/`](recovery/).
-
-The plugin keeps the controllers paired over the cable in
-`/dev_hdd0/plugins/ds45pad/ds5_paired.bin`; the PS3 itself only remembers the
-link key, the plugin restores the rest on every boot.
-
----
-
-## How it works
-
-The PS3 kernel (LV2) already has a generic HID gamepad driver
-(`HidGamepadMgr`) that takes the DualSense, but only with its 10-byte basic
-report: no PS button routing, no motion, no rumble, no pairing. The plugin
-loads two position-independent payloads into the kernel through Cobra:
-
-- **`ds5k`**: hooks the driver's report, both read (game and system) and
-  ioctl entries. Switches the
-  DualSense to its full report, translates it to DS3 data (buttons, sticks,
-  pressure, Sixaxis), sends rumble, player LEDs and lightbar colour, answers
-  the battery query and enables the full PS menu.
-- **`ds5p`**: USB pairing through the kernel's own pairing manager (like a
-  DS3), the Bluetooth device record and wake flag, the attach hook, the
-  BT-to-USB handover (the USB pad takes the BT pad's registration handle, as
-  the kernel's DS3 driver does, so the port stays), and charge-only mode with
-  wake on the PS button.
-
-**PS2 games** run in a separate emulator (`ps2_netemu`) with its own copy of
-the HID and Bluetooth stack, where neither the plugin nor the payloads run.
-The installer in `ps2_netemu/` patches the emulator file on your PS3 and adds
-**`nex`**, a port of `ds5k` and `ds5p` for the emulator: same report
-translation, rumble, LEDs, battery answer, pairing, cable handover and
-charge-only mode. It also adds the DualSense to the emulator's pad table as a
-DS3, so its PS menu asks for the battery level. The pairing is shared: a
-controller paired in the XMB works in PS2 games and the other way round.
-
-Details and kernel offsets: [`docs/ROADMAP.md`](docs/ROADMAP.md) (German) and
-the comments in [`src/kernel/`](src/kernel/).
-
----
-
-## Building
-
-- Plugin: Sony Cell SDK (not included, proprietary), `src/build.ps1 -Variant vsh -PrxOnly`,
-  then sign the PRX (for example with PSL1GHT's `make_sprx`).
-- Kernel payloads: PSL1GHT `ppu-gcc`, `make` in `src/kernel/`. The build
-  refuses payloads that grow into their data area or touch the TOC.
-  `make nex.bin check` builds the PS2 emulator part; the installer
-  (`ps2_netemu/make_ps2_netemu.py`) patches it into the emulator.
-
----
+| [`xbox/`](xbox/README.md) | the plugin: start and safety switch, Xbox controller, Bluetooth LE for the dongle |
+| [`hen/`](hen/DEVELOPMENT.md) | the DualSense kernel part for HEN |
+| `tests/xbox/`, `tests/hen/` | tests that run on a PC |
+| `dist/` | the files of the download |
+| `src/`, `ps3_ready/`, `ps2_netemu/`, `docs/` | from the original CFW project; `src/kernel/` is shared. [Its page](docs/ORIGINAL_CFW.md) |
 
 ## Credits
 
-- [domyno6773](https://github.com/domyno6773): DualSense-PS3 (DS45Pad), the base of this fork.
-- [Dobridp](https://github.com/Dobridp): the original [DS45Pad](https://github.com/Dobridp/DS45Pad).
-- [OsirisX](https://github.com/OsirisX): [PS3xPAD](https://github.com/OsirisX/PS3xPAD).
-- [aldostools](https://github.com/aldostools): webMAN MOD; Cobra and PS3 homebrew documentation.
-- DualSense protocol notes from the Linux `hid-playstation` driver and the community.
+Built on [PS3-Dualsense](https://github.com/MrPrinceYL/PS3-Dualsense) by MrPrinceYL, a fork of
+[DualSense-PS3](https://github.com/domyno6773/DualSense-PS3) by domyno6773, and on
+[gippad](https://github.com/YouSsefDjOGeek/ps3-gippad-gamesir-ge7-se) by YouSsefDjOGeek. The older
+projects behind them are named on the [original page](docs/ORIGINAL_CFW.md#credits). The dongle's
+firmware is Realtek's, from linux-firmware.
 
-## HEN 4.93 (beta)
-
-For consoles on PS3HEN there is a separate kernel payload with rumble and motion
-over Bluetooth. It does not use the plugin or the files above:
-[hen/README.md](hen/README.md).
-
-## License
-
-GPL-2.0, see [LICENSE](LICENSE).
+Licence: GPL-2.0, see [LICENSE](LICENSE). Not affiliated with Sony or Microsoft.

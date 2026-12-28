@@ -10,7 +10,8 @@ console from starting.
 > power button). webMAN can control the fan; if it hangs, the fan can stay slow while the
 > console heats up. This happened twice with earlier builds, once while loading and once while
 > a PC was reading the console's memory through webMAN all the time. The cause is not proven.
-> An hour of games with this version went without a hang.
+> With version 0.1.0 it happened once, after 22 hours, when starting PKGi. Similar hangs of PKGi are
+> reported without PadHarbor.
 
 ## You need
 

@@ -2,7 +2,7 @@
 
 Part of PadHarbor: an Xbox Series X|S controller (**model 1914**, USB `045e:0b12`, Bluetooth
 `045e:0b13`) as a PS3 controller, by USB cable or through a USB Bluetooth dongle.
-[How to install it](../INSTALL.md), including the warning about the two hangs.
+[How to install it](../INSTALL.md), including the warning about hangs.
 
 ## What works
 

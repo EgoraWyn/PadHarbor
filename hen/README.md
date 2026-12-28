@@ -123,10 +123,6 @@ If `lead` makes things worse, try a negative value and please report it.
 
 Ideas, not promises, and none of it is in this release:
 
-- One tool for all of it: today the DualSense payload and the
-  [Xbox plugin](../xbox/README.md) are two files, and using both together is untested.
-- Xbox controllers: by cable they already work in beta. Rumble comes next, then wireless
-  with a USB Bluetooth dongle.
 - Other brands, depending on what each one sends and on contributions.
 - More testing: several controllers at once, DualSense Edge, other consoles.
 
